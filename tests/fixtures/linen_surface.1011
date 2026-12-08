@@ -1,0 +1,152 @@
+{
+  "schema": "1011USD/1",
+  "name": "Linen study / 亚麻表面资产",
+  "category": "deformable_surface",
+  "nodes": [
+    {
+      "kind": "image_input",
+      "x": 0,
+      "y": 25,
+      "id": "f0b9b512e0",
+      "name": "图片输入",
+      "params": {
+        "files": [
+          "../../asset_factory/resources/linen_front.png",
+          "../../asset_factory/resources/linen_angle.jpg"
+        ]
+      }
+    },
+    {
+      "kind": "text_input",
+      "x": 0,
+      "y": 323,
+      "id": "125e05fb31",
+      "name": "文本输入",
+      "params": {
+        "text": "A soft terracotta linen cloth draped over a low cube, natural folds, woven fabric, isolated on a neutral background, studio lighting, no extra objects."
+      }
+    },
+    {
+      "kind": "image_generate",
+      "x": 330,
+      "y": 95,
+      "id": "f2478b5a60",
+      "name": "图片生成",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-image-1.5",
+        "mode": "auto",
+        "count": 1,
+        "size": "1024x1024",
+        "quality": "medium",
+        "prompt": ""
+      }
+    },
+    {
+      "kind": "model_generate",
+      "x": 660,
+      "y": 95,
+      "id": "ead83c1563",
+      "name": "3D 模型生成",
+      "params": {
+        "provider": "Tripo",
+        "model": "v2.5-20250123",
+        "mode": "auto",
+        "texture": true,
+        "polycount": 30000,
+        "prompt": "",
+        "image_index": 0
+      }
+    },
+    {
+      "kind": "model_input",
+      "x": 0,
+      "y": 100,
+      "id": "232862463d",
+      "name": "美术资产引用",
+      "params": {
+        "source_node": "ead83c1563",
+        "source_mode": "node",
+        "file": ""
+      }
+    },
+    {
+      "kind": "surface_physics",
+      "x": 330,
+      "y": 100,
+      "id": "a85323ab8a",
+      "name": "可变形表面",
+      "params": {
+        "preset": "Linen",
+        "density": 250.0,
+        "thickness": 0.001,
+        "young_modulus": 500000.0,
+        "poisson_ratio": 0.3,
+        "friction": 0.5,
+        "damping": 0.05,
+        "scale": 1.0
+      }
+    },
+    {
+      "kind": "export_asset",
+      "x": 660,
+      "y": 100,
+      "id": "a109166ab9",
+      "name": "资产打包",
+      "params": {
+        "asset_name": "linen_surface",
+        "format": "USD + JSON"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "f0b9b512e0",
+      "output": "images",
+      "target": "f2478b5a60",
+      "input": "images"
+    },
+    {
+      "source": "125e05fb31",
+      "output": "text",
+      "target": "f2478b5a60",
+      "input": "text"
+    },
+    {
+      "source": "f2478b5a60",
+      "output": "images",
+      "target": "ead83c1563",
+      "input": "images"
+    },
+    {
+      "source": "125e05fb31",
+      "output": "text",
+      "target": "ead83c1563",
+      "input": "text"
+    },
+    {
+      "source": "232862463d",
+      "output": "model",
+      "target": "a85323ab8a",
+      "input": "model"
+    },
+    {
+      "source": "a85323ab8a",
+      "output": "asset",
+      "target": "a109166ab9",
+      "input": "asset"
+    },
+    {
+      "source": "f2478b5a60",
+      "output": "exec",
+      "target": "ead83c1563",
+      "input": "exec"
+    },
+    {
+      "source": "a85323ab8a",
+      "output": "exec",
+      "target": "a109166ab9",
+      "input": "exec"
+    }
+  ]
+}

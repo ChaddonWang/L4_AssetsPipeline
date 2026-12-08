@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
+  <title>Nucleus · 实时网格对照</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header><div class="brand"><span class="mark">N</span><div><h1>Nucleus <span>实时网格对照</span></h1><p>选择资产目录，自动对照 SIM、VISUAL LOW 与 VISUAL HIGH。</p></div></div><div id="connection" class="connection" role="status">等待连接</div></header>
+  <section class="sourcebar" aria-label="连接文件夹">
+    <label for="root-path">文件夹</label><input id="root-path" placeholder="omniverse://服务器/目录，或本机文件夹绝对路径" spellcheck="false">
+    <button id="browse">浏览目录</button><button id="connect" class="primary">连接并预览</button>
+    <label for="depth" class="secondary">扫描深度</label><select id="depth"><option value="1">1 层</option><option value="3" selected>3 层</option><option value="5">5 层</option></select>
+  </section>
+  <div class="app-layout">
+    <aside><div class="aside-heading"><h2>资产目录</h2><span id="asset-count">0</span></div><input type="search" id="asset-filter" placeholder="搜索资产 / 文件名 / 路径" aria-label="搜索资产、文件名或路径"><nav id="assets" aria-label="选择预览资产"></nav><p id="empty-list">连接文件夹后，自动查找三种网格。</p><div class="source-note">支持 FBX / OBJ<br>按文件名中的 sim、low、high 分组<br>读取源文件 · 统一灰模显示</div></aside>
+    <main>
+      <div class="workspace-heading"><div><h2 id="asset-title">选择一个文件夹开始</h2><p id="asset-folder">Omniverse / Nucleus 与本机目录均可浏览</p></div><div class="watch"><label><input type="checkbox" id="auto-refresh" checked>自动更新 · 5 秒</label><button id="refresh">立即刷新</button></div></div>
+      <div id="message" role="status" hidden></div>
+      <div class="toolbar">
+        <div class="controlgroup"><button id="show-raw" aria-pressed="false" hidden>Raw 显示</button><button data-view="front" class="active">正面</button><button data-view="back">背面</button><button data-view="left">侧面</button><button data-view="oblique">斜视</button><button id="fit">适应</button></div>
+        <div class="controlgroup"><select id="mode" aria-label="显示模式"><option value="overlay">表面 + 原始边线</option><option value="surface">仅表面</option><option value="wire">仅边线</option></select><label><input id="sync" type="checkbox" checked>同步视角</label><label><input id="boundaries" type="checkbox">开口边</label><label><input id="nonmanifold" type="checkbox">非流形边</label></div>
+        <button id="savepng" disabled>导出 PNG</button>
+      </div>
+      <div class="models" id="models"></div>
+      <footer><span id="load-status">左键旋转 · 滚轮缩放 · 右键平移 · 双击适应</span><span id="update-time">尚未扫描</span></footer>
+      <details id="warnings" hidden><summary>目录提示</summary><div></div></details>
+    </main>
+  </div>
+  <dialog id="folder-dialog" aria-labelledby="folder-title"><div class="dialog-head"><h2 id="folder-title">选择文件夹</h2><button id="close-browser">关闭</button></div><div class="dialog-path"><input id="browser-path" aria-label="浏览目录地址" spellcheck="false"><button id="browser-go">前往</button></div><div class="browser-actions"><button id="parent-folder">上级目录</button><button id="local-folder">本机项目</button><button id="nucleus-folder">Nucleus 服装库</button></div><p id="browser-status" role="status"></p><div id="folder-list"></div><div class="dialog-foot"><span>单击进入子目录，再选择当前文件夹。</span><button id="choose-folder" class="primary">选择此文件夹并预览</button></div></dialog>
+  <dialog id="uv-dialog" aria-label="UV 布局"><div class="dialog-head"><h2>原始多边形 UV</h2><button id="close-uv">关闭</button></div><canvas id="uv-large" width="1000" height="1000"></canvas></dialog>
+  <dialog id="export-dialog" aria-label="导出对照 PNG"><div class="dialog-head"><h2>三组网格对照图</h2><button id="close-export">关闭</button></div><img id="export-image" alt="当前资产三组网格 PNG 对照图"><div class="dialog-foot"><span>可下载图片，也可右键保存。</span><a id="download-png" class="primary-link">下载 PNG</a></div></dialog>
+  <noscript>请启用 JavaScript 以显示三维预览。</noscript>
+  <script type="module" src="/viewer.js"></script>
+</body>
+</html>

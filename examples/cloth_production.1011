@@ -1,0 +1,628 @@
+{
+  "schema": "1011USD/1",
+  "name": "cloth",
+  "category": "deformable",
+  "nodes": [
+    {
+      "kind": "file_path",
+      "x": -330,
+      "y": 214,
+      "id": "16c8f73f4c",
+      "name": "File Path 本地路径",
+      "params": {
+        "file_path": ""
+      }
+    },
+    {
+      "kind": "omniPath",
+      "x": -330,
+      "y": 472,
+      "id": "526ce09c93",
+      "name": "omniPath",
+      "params": {
+        "uri": ""
+      }
+    },
+    {
+      "kind": "path_switch",
+      "x": 0,
+      "y": 370,
+      "id": "4d81737b46",
+      "name": "Switch",
+      "params": {
+        "source": "local"
+      }
+    },
+    {
+      "kind": "mesh_import",
+      "x": 330,
+      "y": 370,
+      "id": "0dae5c7cdf",
+      "name": "从 3d_raw 导入原始网格",
+      "params": {
+        "file": "",
+        "relative_file": "",
+        "raw_asset": true,
+        "legacy_scale_to_cm": 1.0,
+        "legacy_up_axis": "Y"
+      }
+    },
+    {
+      "kind": "mesh_inspect",
+      "x": 660,
+      "y": 370,
+      "id": "5ee5a8415f",
+      "name": "原模型 · 版片与边界证据",
+      "params": {
+        "self_intersections": true,
+        "require_valid_surface": false
+      }
+    },
+    {
+      "kind": "mesh_extract",
+      "x": 990,
+      "y": 0,
+      "id": "e0f8bedf89",
+      "name": "Sim · 选取模拟布层",
+      "params": {
+        "faces": [],
+        "keep_all_if_empty": true
+      }
+    },
+    {
+      "kind": "mesh_sew",
+      "x": 1320,
+      "y": 0,
+      "id": "1552c13acc",
+      "name": "Sim · 缝合已确认边界",
+      "params": {
+        "pairs": [],
+        "tolerance": 0.001,
+        "bridge_chains": [],
+        "fill_loops": [],
+        "skip_if_empty": true
+      }
+    },
+    {
+      "kind": "mesh_midpoint",
+      "x": 1650,
+      "y": 0,
+      "id": "a092a05c0b",
+      "name": "Sim · 构造中面",
+      "params": {
+        "weight": 0.5
+      }
+    },
+    {
+      "kind": "mesh_inspect",
+      "x": 1980,
+      "y": 0,
+      "id": "7a9271cbe8",
+      "name": "Sim · 基面检查",
+      "params": {
+        "self_intersections": true,
+        "require_valid_surface": true
+      }
+    },
+    {
+      "kind": "remesh",
+      "x": 2310,
+      "y": 0,
+      "id": "192d7c2e97",
+      "name": "Sim · 三角重网格",
+      "params": {
+        "mode": "uniform",
+        "size_mode": "relative",
+        "target_size": 0.035,
+        "iterations": 3,
+        "smoothing": true,
+        "feature_angle": 30.0,
+        "reproject": true,
+        "max_deviation": 0.01
+      },
+      "ai_cap": {
+        "provider": "OpenAI",
+        "model": "gpt-4.1",
+        "instruction": "依据模型厘米尺寸和已确认边界，生成近均匀三角网格。控制长细面和表面偏差，保留穿衣开口及模拟所需轮廓。相对边长以包围盒对角线为 1。",
+        "fields": [
+          "feature_angle",
+          "iterations",
+          "max_deviation",
+          "target_size"
+        ],
+        "revision": 0,
+        "enabled": true,
+        "frozen": false
+      }
+    },
+    {
+      "kind": "mesh_orient",
+      "x": 2640,
+      "y": 0,
+      "id": "44da9c7caf",
+      "name": "Sim · 统一朝外绕序",
+      "params": {
+        "flip_seed_faces": []
+      }
+    },
+    {
+      "kind": "pose_separate",
+      "x": 2970,
+      "y": -380,
+      "id": "e193990723",
+      "name": "Bind · Sim 分离姿态（可选）",
+      "params": {
+        "offsets": {},
+        "falloff_rings": 3,
+        "skip_if_empty": true
+      }
+    },
+    {
+      "kind": "topology_compare",
+      "x": 3300,
+      "y": -380,
+      "id": "595fe637a2",
+      "name": "Bind · Sim 点序校验",
+      "params": {}
+    },
+    {
+      "kind": "mesh_extract",
+      "x": 990,
+      "y": 760,
+      "id": "034464b458",
+      "name": "Visual · 选取外观版片",
+      "params": {
+        "faces": [],
+        "keep_all_if_empty": true
+      }
+    },
+    {
+      "kind": "mesh_sew",
+      "x": 1320,
+      "y": 760,
+      "id": "5ed81c9d78",
+      "name": "Visual · 缝合已确认边界",
+      "params": {
+        "pairs": [],
+        "tolerance": 0.001,
+        "bridge_chains": [],
+        "fill_loops": [],
+        "skip_if_empty": true
+      }
+    },
+    {
+      "kind": "mesh_inspect",
+      "x": 1650,
+      "y": 760,
+      "id": "0dca346cc2",
+      "name": "Visual · 基面检查",
+      "params": {
+        "self_intersections": true,
+        "require_valid_surface": true
+      }
+    },
+    {
+      "kind": "quad_remesh",
+      "x": 1980,
+      "y": 760,
+      "id": "eda01a3f48",
+      "name": "Visual · 四边面重拓扑",
+      "params": {
+        "target_count": 2800,
+        "feature_boundaries": true,
+        "feature_edges": [],
+        "adaptive": false,
+        "curvature_weight": 0.12,
+        "boundary_weight": 1.5,
+        "field_smoothing": 15,
+        "grain": [],
+        "guide_weight": 0.6
+      },
+      "ai_cap": {
+        "provider": "OpenAI",
+        "model": "gpt-4.1",
+        "instruction": "按当前模型尺度及曲率控制四边面数量和尺寸过渡，优先保留自由边、已有折返及版片形状。使用现有材料方向，不强制对称。",
+        "fields": [
+          "adaptive",
+          "boundary_weight",
+          "curvature_weight",
+          "field_smoothing",
+          "target_count"
+        ],
+        "revision": 0,
+        "enabled": true,
+        "frozen": false
+      }
+    },
+    {
+      "kind": "mesh_orient",
+      "x": 2310,
+      "y": 760,
+      "id": "5e1164e31d",
+      "name": "Visual · 统一朝外绕序",
+      "params": {
+        "flip_seed_faces": []
+      }
+    },
+    {
+      "kind": "mesh_inspect",
+      "x": 2640,
+      "y": 760,
+      "id": "598c56ff2c",
+      "name": "Visual · 检查可内折边界",
+      "params": {
+        "self_intersections": true,
+        "require_valid_surface": false
+      }
+    },
+    {
+      "kind": "mesh_fold",
+      "x": 2970,
+      "y": 760,
+      "id": "3fb57ec08b",
+      "name": "Visual · 指定边缘内折（可选）",
+      "params": {
+        "vertices": [],
+        "closed": true,
+        "width": 0.5,
+        "gap": 0.12,
+        "turn_rows": 4,
+        "return_rows": 2,
+        "skip_if_empty": true
+      },
+      "ai_cap": {
+        "provider": "OpenAI",
+        "model": "gpt-4.1",
+        "instruction": "输入尺度为厘米。仅在操作者指定的真实自由边上设置圆角内折，结合相邻层间隙调整宽度、间隙与环数。",
+        "fields": [
+          "gap",
+          "return_rows",
+          "turn_rows",
+          "width"
+        ],
+        "revision": 0,
+        "enabled": true,
+        "frozen": false
+      }
+    },
+    {
+      "kind": "uv_layout",
+      "x": 3300,
+      "y": 760,
+      "id": "fab6285dcc",
+      "name": "Visual · 版片缝与 UV 展开",
+      "params": {
+        "mode": "unwrap",
+        "seam_edges": [],
+        "method": "abf",
+        "resolution": "2048",
+        "padding": 8,
+        "allow_natural_boundary": true
+      },
+      "ai_cap": {
+        "provider": "OpenAI",
+        "model": "gpt-4.1",
+        "instruction": "遵守已确认的材料缝与内折切缝，选择展开方法及岛间像素间距。",
+        "fields": [
+          "method",
+          "padding"
+        ],
+        "revision": 0,
+        "enabled": true,
+        "frozen": false
+      }
+    },
+    {
+      "kind": "uv_inspect",
+      "x": 3630,
+      "y": 760,
+      "id": "6c248991ff",
+      "name": "Low · UV 验收",
+      "params": {
+        "area_tolerance": 1e-10
+      }
+    },
+    {
+      "kind": "mesh_subdivide",
+      "x": 3960,
+      "y": 760,
+      "id": "98bf9b37eb",
+      "name": "High · Catmull–Clark 一次",
+      "params": {
+        "iterations": 1
+      }
+    },
+    {
+      "kind": "uv_inspect",
+      "x": 4290,
+      "y": 760,
+      "id": "4397a01730",
+      "name": "High · UV 验收",
+      "params": {
+        "area_tolerance": 1e-10
+      }
+    },
+    {
+      "kind": "pose_separate",
+      "x": 4620,
+      "y": 1100,
+      "id": "0d683a0146",
+      "name": "Bind · High 分离姿态（可选）",
+      "params": {
+        "offsets": {},
+        "falloff_rings": 3,
+        "skip_if_empty": true
+      }
+    },
+    {
+      "kind": "topology_compare",
+      "x": 4950,
+      "y": 1100,
+      "id": "580b29798f",
+      "name": "Bind · High 点序校验",
+      "params": {}
+    },
+    {
+      "kind": "cloth_export",
+      "x": 5280,
+      "y": 350,
+      "id": "9ba798fd2b",
+      "name": "导出服装分组 FBX",
+      "params": {
+        "format": "fbx",
+        "asset_id": "",
+        "structure_notes": "",
+        "expected_sim_openings": -1,
+        "expected_low_openings": -1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "0dae5c7cdf",
+      "output": "model",
+      "target": "5ee5a8415f",
+      "input": "model"
+    },
+    {
+      "source": "5ee5a8415f",
+      "output": "model",
+      "target": "e0f8bedf89",
+      "input": "model"
+    },
+    {
+      "source": "e0f8bedf89",
+      "output": "model",
+      "target": "1552c13acc",
+      "input": "model"
+    },
+    {
+      "source": "1552c13acc",
+      "output": "model",
+      "target": "a092a05c0b",
+      "input": "model"
+    },
+    {
+      "source": "a092a05c0b",
+      "output": "model",
+      "target": "7a9271cbe8",
+      "input": "model"
+    },
+    {
+      "source": "7a9271cbe8",
+      "output": "model",
+      "target": "192d7c2e97",
+      "input": "model"
+    },
+    {
+      "source": "7a9271cbe8",
+      "output": "exec",
+      "target": "192d7c2e97",
+      "input": "exec"
+    },
+    {
+      "source": "7a9271cbe8",
+      "output": "report",
+      "target": "192d7c2e97",
+      "input": "ai_context"
+    },
+    {
+      "source": "192d7c2e97",
+      "output": "model",
+      "target": "44da9c7caf",
+      "input": "model"
+    },
+    {
+      "source": "44da9c7caf",
+      "output": "model",
+      "target": "e193990723",
+      "input": "model"
+    },
+    {
+      "source": "e193990723",
+      "output": "model",
+      "target": "595fe637a2",
+      "input": "model"
+    },
+    {
+      "source": "44da9c7caf",
+      "output": "model",
+      "target": "595fe637a2",
+      "input": "reference"
+    },
+    {
+      "source": "5ee5a8415f",
+      "output": "model",
+      "target": "034464b458",
+      "input": "model"
+    },
+    {
+      "source": "034464b458",
+      "output": "model",
+      "target": "5ed81c9d78",
+      "input": "model"
+    },
+    {
+      "source": "5ed81c9d78",
+      "output": "model",
+      "target": "0dca346cc2",
+      "input": "model"
+    },
+    {
+      "source": "0dca346cc2",
+      "output": "model",
+      "target": "eda01a3f48",
+      "input": "model"
+    },
+    {
+      "source": "0dca346cc2",
+      "output": "exec",
+      "target": "eda01a3f48",
+      "input": "exec"
+    },
+    {
+      "source": "0dca346cc2",
+      "output": "report",
+      "target": "eda01a3f48",
+      "input": "ai_context"
+    },
+    {
+      "source": "eda01a3f48",
+      "output": "model",
+      "target": "5e1164e31d",
+      "input": "model"
+    },
+    {
+      "source": "5e1164e31d",
+      "output": "model",
+      "target": "598c56ff2c",
+      "input": "model"
+    },
+    {
+      "source": "598c56ff2c",
+      "output": "model",
+      "target": "3fb57ec08b",
+      "input": "model"
+    },
+    {
+      "source": "598c56ff2c",
+      "output": "exec",
+      "target": "3fb57ec08b",
+      "input": "exec"
+    },
+    {
+      "source": "598c56ff2c",
+      "output": "report",
+      "target": "3fb57ec08b",
+      "input": "ai_context"
+    },
+    {
+      "source": "3fb57ec08b",
+      "output": "model",
+      "target": "fab6285dcc",
+      "input": "model"
+    },
+    {
+      "source": "3fb57ec08b",
+      "output": "exec",
+      "target": "fab6285dcc",
+      "input": "exec"
+    },
+    {
+      "source": "3fb57ec08b",
+      "output": "report",
+      "target": "fab6285dcc",
+      "input": "ai_context"
+    },
+    {
+      "source": "fab6285dcc",
+      "output": "model",
+      "target": "6c248991ff",
+      "input": "model"
+    },
+    {
+      "source": "6c248991ff",
+      "output": "model",
+      "target": "98bf9b37eb",
+      "input": "model"
+    },
+    {
+      "source": "98bf9b37eb",
+      "output": "model",
+      "target": "4397a01730",
+      "input": "model"
+    },
+    {
+      "source": "4397a01730",
+      "output": "model",
+      "target": "0d683a0146",
+      "input": "model"
+    },
+    {
+      "source": "0d683a0146",
+      "output": "model",
+      "target": "580b29798f",
+      "input": "model"
+    },
+    {
+      "source": "4397a01730",
+      "output": "model",
+      "target": "580b29798f",
+      "input": "reference"
+    },
+    {
+      "source": "0dae5c7cdf",
+      "output": "model",
+      "target": "9ba798fd2b",
+      "input": "raw"
+    },
+    {
+      "source": "44da9c7caf",
+      "output": "model",
+      "target": "9ba798fd2b",
+      "input": "sim"
+    },
+    {
+      "source": "6c248991ff",
+      "output": "model",
+      "target": "9ba798fd2b",
+      "input": "low"
+    },
+    {
+      "source": "4397a01730",
+      "output": "model",
+      "target": "9ba798fd2b",
+      "input": "high"
+    },
+    {
+      "source": "595fe637a2",
+      "output": "model",
+      "target": "9ba798fd2b",
+      "input": "bind_sim"
+    },
+    {
+      "source": "580b29798f",
+      "output": "model",
+      "target": "9ba798fd2b",
+      "input": "bind_high"
+    },
+    {
+      "source": "16c8f73f4c",
+      "output": "file_path",
+      "target": "4d81737b46",
+      "input": "file_path"
+    },
+    {
+      "source": "526ce09c93",
+      "output": "omni_path",
+      "target": "4d81737b46",
+      "input": "omni_path"
+    },
+    {
+      "source": "4d81737b46",
+      "output": "asset_source",
+      "target": "0dae5c7cdf",
+      "input": "asset_source"
+    }
+  ]
+}

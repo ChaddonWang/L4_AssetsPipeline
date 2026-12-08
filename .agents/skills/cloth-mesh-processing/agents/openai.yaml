@@ -1,0 +1,4 @@
+interface:
+  display_name: "服装网格处理"
+  short_description: "服装双分支处理：模拟中面、视觉拓扑、UV、内折及保持点序的绑定姿态"
+  default_prompt: "使用 $cloth-mesh-processing 在共同判读时设计好结构、翻折与软 attachment 方案，再分别执行 sim 与 visual_low 分支，并按需要生成保持点序的 bindpose；文件结构和保存方式遵循当前任务的资产标准。"

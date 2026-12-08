@@ -1,0 +1,2710 @@
+{
+  "schema": "1011USD/1",
+  "name": "cloth",
+  "category": "deformable",
+  "nodes": [
+    {
+      "kind": "begin",
+      "x": -340,
+      "y": 0,
+      "id": "begin",
+      "name": "Begin",
+      "params": {}
+    },
+    {
+      "kind": "end",
+      "x": 17700.0,
+      "y": 0.0,
+      "id": "end",
+      "name": "End",
+      "params": {}
+    },
+    {
+      "kind": "file_path",
+      "x": 10.0,
+      "y": 0.0,
+      "id": "c5a6b053a6",
+      "name": "本地原料目录",
+      "params": {
+        "file_path": ""
+      }
+    },
+    {
+      "kind": "omniPath",
+      "x": 10.0,
+      "y": 410.0,
+      "id": "da77aa0f79",
+      "name": "Nucleus 原料目录",
+      "params": {
+        "uri": ""
+      }
+    },
+    {
+      "kind": "path_switch",
+      "x": 330.0,
+      "y": 0.0,
+      "id": "d729a82663",
+      "name": "Switch · 原料来源",
+      "params": {
+        "source": 0
+      }
+    },
+    {
+      "kind": "mesh_import",
+      "x": 650.0,
+      "y": 0.0,
+      "id": "2874dfde93",
+      "name": "导入 3d_raw",
+      "params": {
+        "file": "",
+        "relative_file": "",
+        "raw_asset": true,
+        "legacy_scale_to_cm": 1.0,
+        "legacy_up_axis": "Y"
+      },
+      "execute_import": true
+    },
+    {
+      "kind": "mesh_preview",
+      "x": 650.0,
+      "y": 297.0,
+      "id": "352028bfb0",
+      "name": "Preview Reference · Raw",
+      "params": {}
+    },
+    {
+      "kind": "cloth_regions",
+      "x": 970.0,
+      "y": 0.0,
+      "id": "fa958c3b11",
+      "name": "实测材料版片与空间范围",
+      "params": {}
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 1290.0,
+      "y": 0.0,
+      "id": "9eab1be0da",
+      "name": "AI 任务规划",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_high",
+        "instruction": "根据当前原料的材料、可见版片、真实开口和层间接触描述衣型与各分支的结构目标。独立判断 needs_bind 和 needs_attachment，并给出证据。只有最终 Sim 明确保留了需要有限刚度连接的两处布层，才设置 needs_attachment。抽绳、绳头、孔眼等独立附件如果不在最终 Sim 中，不能触发这个分支。几何单位为厘米。 先判定穿着者的正面在原料坐标中的轴，并在 structure 说明依据，如门襟、拉链、扣件、口袋或前领形状。报告为 Y-up，visible_panel_grid 的 \"1\" 从 +Z 看向衣服，\"-1\" 从 -Z 看向衣服。用这两个实测投影对照，source_front_axis 只可返回 \"+Z\"、\"-Z\" 或 \"unknown\"。证据不足时返回 \"unknown\" 并说明缺少什么。 attachment_panels 只列出拟建立有限刚度连接的、可追溯到实测原料报告的 Sim 两端版片 ID。 没有经确认的对象，或 needs_attachment=false 时，列表为空。 收到 planning_feedback 时，根据失败报告和保留对象证据，仅修订声明允许的软连接字段。",
+        "effort": "",
+        "outputs": {
+          "structure": "text",
+          "needs_attachment": "boolean",
+          "needs_bind": "boolean",
+          "source_front_axis": "text",
+          "attachment_panels": "array"
+        },
+        "offline_outputs": null
+      }
+    },
+    {
+      "kind": "agent_skill",
+      "x": 10.0,
+      "y": 621.0,
+      "id": "de4801c7ca",
+      "name": "服装结构约定",
+      "params": {
+        "file": "skills/cloth-plan/SKILL.md"
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 1710.0,
+      "y": 0.0,
+      "id": "5a84e1118e",
+      "name": "AI · 材料分层与版片识别",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_high",
+        "instruction": "根据当前实测版片、可见方向、邻接与材料缝，分别列出 Sim 和 Visual 连续主体的版片 ID。多层共边时按所需布面与覆盖关系排序。将贴边、罗纹内返和独立硬件单独说明，只有构成连续主体所必需的版片才放入列表；Visual 的独立内折工序仍会处理真实开口。重试时依据实测分叉自由边与涉及版片复核上一轮选片。",
+        "effort": "",
+        "outputs": {
+          "sim_panels": "array",
+          "visual_panels": "array",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/topology-and-folds.md"
+        ]
+      }
+    },
+    {
+      "kind": "cloth_select",
+      "x": 2030.0,
+      "y": -779.0,
+      "id": "4c85b786c5",
+      "name": "Sim · 按材料区域取面",
+      "params": {
+        "panels": []
+      },
+      "parameter_ports": [
+        "panels"
+      ]
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 3130.0,
+      "y": -779.0,
+      "id": "8887322846",
+      "name": "AI · Sim 基面与开口",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "instruction": "为 Sim 从当前实测边界选择 punctures、seams 和缝后 opening_count。逐一辨认真实开口，保留穿着所需边界。只有 Sim 在内外布层具有实测对应时才给 middle_pairs，Visual 保留外层。无对应操作时给空数组。",
+        "effort": "",
+        "outputs": {
+          "punctures": "array",
+          "seams": "array",
+          "middle_pairs": "array",
+          "opening_count": "integer",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/topology-and-folds.md"
+        ]
+      }
+    },
+    {
+      "kind": "cloth_basis",
+      "x": 3450.0,
+      "y": -779.0,
+      "id": "2a6ebb5e6f",
+      "name": "Sim · 局部补片与缝合",
+      "params": {
+        "punctures": [],
+        "seams": [],
+        "middle_pairs": [],
+        "opening_count": 0
+      },
+      "parameter_ports": [
+        "punctures",
+        "seams",
+        "middle_pairs",
+        "opening_count"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 3770.0,
+      "y": -779.0,
+      "id": "e21d353f79",
+      "name": "Sim · 局部补片与缝合 · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "8887322846"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "cloth_select",
+      "x": 2030.0,
+      "y": 779.0,
+      "id": "2488113274",
+      "name": "Visual · 按材料区域取面",
+      "params": {
+        "panels": []
+      },
+      "parameter_ports": [
+        "panels"
+      ]
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 3130.0,
+      "y": 779.0,
+      "id": "d020f18602",
+      "name": "AI · Visual 基面与开口",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "instruction": "为 Visual 从当前实测边界选择 punctures、seams 和缝后 opening_count。逐一辨认真实开口，保留穿着所需边界。只有 Sim 在内外布层具有实测对应时才给 middle_pairs，Visual 保留外层。无对应操作时给空数组。",
+        "effort": "",
+        "outputs": {
+          "punctures": "array",
+          "seams": "array",
+          "middle_pairs": "array",
+          "opening_count": "integer",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/topology-and-folds.md"
+        ]
+      }
+    },
+    {
+      "kind": "cloth_basis",
+      "x": 3450.0,
+      "y": 779.0,
+      "id": "8da5b8337a",
+      "name": "Visual · 局部补片与缝合",
+      "params": {
+        "punctures": [],
+        "seams": [],
+        "middle_pairs": [],
+        "opening_count": 0
+      },
+      "parameter_ports": [
+        "punctures",
+        "seams",
+        "middle_pairs",
+        "opening_count"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 3770.0,
+      "y": 779.0,
+      "id": "ab70f9c753",
+      "name": "Visual · 局部补片与缝合 · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "d020f18602"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 4230.0,
+      "y": -779.0,
+      "id": "d20bc71bce",
+      "name": "AI · Sim 三角重拓扑",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "deepseek_fast",
+        "instruction": "根据实际厘米尺寸与基面形体选择近均匀三角边长。target_size 是边长 / 包围盒对角线，常见 0.008 到 0.018。",
+        "effort": "",
+        "outputs": {
+          "target_size": "number",
+          "reason": "text"
+        },
+        "offline_outputs": null
+      }
+    },
+    {
+      "kind": "remesh",
+      "x": 4550.0,
+      "y": -779.0,
+      "id": "d447655914",
+      "name": "Sim · 各向同性重网格",
+      "params": {
+        "mode": "uniform",
+        "size_mode": "relative",
+        "target_size": 0.05,
+        "iterations": 3,
+        "smoothing": true,
+        "feature_angle": 30.0,
+        "reproject": true,
+        "max_deviation": 0.01
+      },
+      "parameter_ports": [
+        "target_size"
+      ]
+    },
+    {
+      "kind": "mesh_contact_repair",
+      "x": 4870.0,
+      "y": -779.0,
+      "id": "9d6761ae24",
+      "name": "Sim · 局部接触修整",
+      "params": {
+        "max_displacement": 0.45,
+        "iterations": 10
+      }
+    },
+    {
+      "kind": "mesh_orient",
+      "x": 5190.0,
+      "y": -779.0,
+      "id": "e927b032c8",
+      "name": "Sim · 一致绕序",
+      "params": {
+        "flip_seed_faces": []
+      }
+    },
+    {
+      "kind": "mesh_inspect",
+      "x": 5510.0,
+      "y": -779.0,
+      "id": "dd70b164d1",
+      "name": "Sim · 三角面与实际开口",
+      "params": {
+        "self_intersections": true,
+        "seam_candidates": false,
+        "seam_tolerance": 0.08,
+        "require_valid_surface": true,
+        "report_failures": true,
+        "expected_components": 1,
+        "expected_boundary_loops": -1
+      },
+      "parameter_ports": [
+        "expected_boundary_loops"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 5830.0,
+      "y": -779.0,
+      "id": "f60877d5a4",
+      "name": "Sim · 三角面与实际开口 · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "d20bc71bce"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "mesh_preview",
+      "x": 5510.0,
+      "y": -526.0,
+      "id": "d2f986668e",
+      "name": "Preview · Sim",
+      "params": {}
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 4230.0,
+      "y": 779.0,
+      "id": "5250fa2c84",
+      "name": "AI · Visual Low 四边面布线",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "deepseek_fast",
+        "instruction": "依据本轮曲面尺度、材料方向、开口和局部曲率决定 target_count、guide_weight 和 adaptive。用重试报告调整布线。",
+        "effort": "",
+        "outputs": {
+          "target_count": "integer",
+          "guide_weight": "number",
+          "adaptive": "boolean",
+          "reason": "text"
+        },
+        "offline_outputs": null
+      }
+    },
+    {
+      "kind": "cloth_quads",
+      "x": 4550.0,
+      "y": 779.0,
+      "id": "3e3c5df615",
+      "name": "Low · 材料方向场重拓扑",
+      "params": {
+        "target_count": 6500,
+        "guide_weight": 0.7,
+        "adaptive": false
+      },
+      "parameter_ports": [
+        "target_count",
+        "guide_weight",
+        "adaptive"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 4870.0,
+      "y": 779.0,
+      "id": "36be79e212",
+      "name": "Low · 材料方向场重拓扑 · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "5250fa2c84"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 5330.0,
+      "y": 779.0,
+      "id": "a56a94d4a2",
+      "name": "AI · 逐边段内折制作",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "deepseek_fast",
+        "instruction": "为 opening_candidates 每个 ID 提供 {id,role,action,reason,width,gap}。role 用具体边界名。新外表面裸边选 build，在原始折返被取面剥离时按角色重建。已有折边且截面可证明时选 preserve，有明确结构依据才可 skip。宽度与间隙为厘米，按袖口、帽口、下摆各自局部长度和间距选择。width > gap > 0。 每个 opening_candidates 都包含按实际网格测量的 retained_return。verified=true 的已回折边用 preserve，verified=false 的裸边才考虑 build。按实测 center 分辨领口、下摆与袖口，理由与尺寸对应当前边界。修复根据该轮开口编号和实测碰撞确定局部参数。",
+        "effort": "",
+        "outputs": {
+          "decisions": "array",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/topology-and-folds.md",
+          "../../../.agents/skills/cloth-fold-sections/SKILL.md"
+        ]
+      }
+    },
+    {
+      "kind": "cloth_returns",
+      "x": 5650.0,
+      "y": 779.0,
+      "id": "b8a5d313ff",
+      "name": "Low · 圆角转弯与衣内返回",
+      "params": {
+        "decisions": []
+      },
+      "parameter_ports": [
+        "decisions"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 5970.0,
+      "y": 779.0,
+      "id": "c281006b38",
+      "name": "Low · 圆角转弯与衣内返回 · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "a56a94d4a2"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 6430.0,
+      "y": 779.0,
+      "id": "cac6f09314",
+      "name": "AI · 材料缝与内折 UV",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "deepseek_fast",
+        "instruction": "为主体沿源材料缝展开、返回条带沿材料长度切开。method 选 abf 或 scp；padding 为 2048 图上的整数像素间距，工具支持 1–64，常规布料用 8 像素。",
+        "effort": "",
+        "outputs": {
+          "method": "text",
+          "padding": "integer",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/uv-and-validation.md"
+        ]
+      }
+    },
+    {
+      "kind": "cloth_panel_uv",
+      "x": 6750.0,
+      "y": 779.0,
+      "id": "36cb4ac4ab",
+      "name": "Low · 追踪材料缝与展开",
+      "params": {
+        "method": "abf",
+        "padding": 8
+      },
+      "parameter_ports": [
+        "method",
+        "padding"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 7070.0,
+      "y": 779.0,
+      "id": "eedf2e4a6b",
+      "name": "Low · 追踪材料缝与展开 · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "cac6f09314"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "mesh_preview",
+      "x": 6750.0,
+      "y": 1020.0,
+      "id": "dea5b0af46",
+      "name": "Preview · Visual Low",
+      "params": {}
+    },
+    {
+      "kind": "cloth_align",
+      "x": 7810.0,
+      "y": 0.0,
+      "id": "6ee48f930f",
+      "name": "Sim / Visual · 开口与软连接核对",
+      "params": {
+        "needs_attachment": false,
+        "max_offset": 5.0
+      },
+      "parameter_ports": [
+        "needs_attachment"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 8130.0,
+      "y": 0.0,
+      "id": "8674ccf476",
+      "name": "AI · 分支对应与朝向复核",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按实际分支开口位置配对结果验收，所需软连接尚未建立时阻断。",
+        "recovery_points": {},
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": ""
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 8550.0,
+      "y": 779.0,
+      "id": "bbf7597add",
+      "name": "AI · High 细分与保形",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "deepseek_fast",
+        "instruction": "已验收的 Low 做一次 Catmull–Clark，按内折间隙选择 shape_smoothing 在 0.04 至 1 之间。窄转弯倾向较弱平滑。 比较 recent_attempts 的同一几何指标。已试值造成碰撞时参考实测改变参数方向，避免重复已经验证失败的平滑值。",
+        "effort": "",
+        "outputs": {
+          "shape_smoothing": "number",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/uv-and-validation.md",
+          "../../../.agents/skills/cloth-high-subdivision/SKILL.md"
+        ]
+      }
+    },
+    {
+      "kind": "mesh_subdivide",
+      "x": 8870.0,
+      "y": 779.0,
+      "id": "049d874554",
+      "name": "High · Catmull–Clark 一次",
+      "params": {
+        "iterations": 1,
+        "shape_smoothing": 1.0
+      },
+      "parameter_ports": [
+        "shape_smoothing"
+      ]
+    },
+    {
+      "kind": "mesh_contact_repair",
+      "x": 9190.0,
+      "y": 779.0,
+      "id": "bdc129f77d",
+      "name": "High · 局部接触",
+      "params": {
+        "max_displacement": 0.45,
+        "iterations": 10
+      }
+    },
+    {
+      "kind": "uv_inspect",
+      "x": 9830.0,
+      "y": 779.0,
+      "id": "41092a2d76",
+      "name": "High · 细分后 UV",
+      "params": {
+        "area_tolerance": 1e-10
+      }
+    },
+    {
+      "kind": "ai_validate",
+      "x": 10150.0,
+      "y": 779.0,
+      "id": "34202f61a9",
+      "name": "High · 细分后 UV · 验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "按原生报告验收本阶段。passed=true 时本阶段通过。失败时反馈 failure 实测内容，修改本阶段决策。仅核对此工序。",
+        "recovery_points": {
+          "本阶段重新决策": "bbf7597add"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          },
+          {
+            "field": "secondary.passed",
+            "value": true,
+            "repair": "本阶段重新决策"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "mesh_preview",
+      "x": 9830.0,
+      "y": 984.0,
+      "id": "a05b1659bd",
+      "name": "Preview · Visual High",
+      "params": {}
+    },
+    {
+      "kind": "exec_switch",
+      "x": 13890.0,
+      "y": 0.0,
+      "id": "4b35061357",
+      "name": "Switch · 交付格式",
+      "params": {
+        "condition": false,
+        "true_label": "FBX",
+        "false_label": "USD"
+      }
+    },
+    {
+      "kind": "cloth_export",
+      "x": 14210.0,
+      "y": -410.0,
+      "id": "0c8123f563",
+      "name": "交付 FBX · 原生回读",
+      "params": {
+        "format": "fbx",
+        "asset_id": "",
+        "structure_notes": "",
+        "expected_sim_openings": -1,
+        "expected_low_openings": -1
+      },
+      "parameter_ports": [
+        "expected_sim_openings",
+        "expected_low_openings",
+        "structure_notes"
+      ]
+    },
+    {
+      "kind": "cloth_export",
+      "x": 14210.0,
+      "y": 410.0,
+      "id": "974ac52571",
+      "name": "交付 USD · 原生回读",
+      "params": {
+        "format": "usd",
+        "asset_id": "",
+        "structure_notes": "",
+        "expected_sim_openings": -1,
+        "expected_low_openings": -1,
+        "texture_directory": "",
+        "source_front_axis": ""
+      },
+      "parameter_ports": [
+        "expected_sim_openings",
+        "expected_low_openings",
+        "structure_notes",
+        "source_front_axis"
+      ]
+    },
+    {
+      "kind": "cloth_sites",
+      "x": 11590.0,
+      "y": -710.0,
+      "id": "41c30bd17e",
+      "name": "Bind / 软连接 · 实测非邻接层片",
+      "params": {
+        "needs_bind": false,
+        "needs_attachment": false
+      },
+      "parameter_ports": [
+        "needs_attachment",
+        "needs_bind"
+      ]
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 11910.0,
+      "y": -710.0,
+      "id": "eb0bbbbef8",
+      "name": "AI · 分离姿态与软连接选区",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "deepseek_fast",
+        "instruction": "若 needs_bind 或 needs_attachment 为真，依据结构与实际 site_candidates 的位置，分别只选涉及对应布层的 ID。软连接的两端都必须能定位到最终 Sim 中明确保留的目标布层。仅有距离接近或原料存在独立硬件时，输出空数组并说明缺失证据。若均为假，两项空，给默认 distance=1cm, stiffness=100 N/m。分离距离及有限刚度按该区域尺度和用途决定。 distance 需要 0.001–100 cm。即使找不到合适点对，也用合法默认值 distance=1、stiffness=100，并在理由中明确缺失的点对，避免参数检查盖住真实失败。",
+        "effort": "",
+        "outputs": {
+          "bind_sites": "array",
+          "attachments": "array",
+          "distance": "number",
+          "stiffness": "number",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/cloth-mesh-processing/references/bindpose.md"
+        ]
+      }
+    },
+    {
+      "kind": "cloth_binding",
+      "x": 12550.0,
+      "y": -710.0,
+      "id": "1289ef77fc",
+      "name": "Bind · sim 层片分离与点序验收",
+      "params": {
+        "required": false,
+        "site_ids": [],
+        "distance": 1.0,
+        "rings": 4,
+        "sim": true
+      },
+      "parameter_ports": [
+        "required",
+        "site_ids",
+        "distance"
+      ]
+    },
+    {
+      "kind": "cloth_binding",
+      "x": 12870.0,
+      "y": -710.0,
+      "id": "9ee76ae499",
+      "name": "Bind · high 层片分离与点序验收",
+      "params": {
+        "required": false,
+        "site_ids": [],
+        "distance": 1.0,
+        "rings": 4,
+        "sim": false
+      },
+      "parameter_ports": [
+        "required",
+        "site_ids",
+        "distance"
+      ]
+    },
+    {
+      "kind": "cloth_attachment",
+      "x": 13510.0,
+      "y": -710.0,
+      "id": "e86ac13489",
+      "name": "软连接 · 最终 Sim 顶点配对",
+      "params": {
+        "required": false,
+        "site_ids": [],
+        "stiffness": 100.0
+      },
+      "parameter_ports": [
+        "required",
+        "site_ids",
+        "stiffness"
+      ]
+    },
+    {
+      "kind": "ai_validate",
+      "x": 2670.0,
+      "y": 0.0,
+      "id": "371196777f",
+      "name": "材料分层 · 双分支选片验收",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_high",
+        "effort": "",
+        "instruction": "核对两支的实测选片结果。失败时反馈导致错误的版片；使用当前投影证据重新选材。",
+        "recovery_points": {
+          "修订材料版片": "5a84e1118e"
+        },
+        "retry_attempts": 3,
+        "continue_on_progress": true,
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "修订材料版片"
+          },
+          {
+            "field": "secondary.passed",
+            "value": true,
+            "repair": "修订材料版片"
+          }
+        ],
+        "offline_verdict": null
+      }
+    },
+    {
+      "kind": "mesh_inspect",
+      "x": 9510.0,
+      "y": 779.0,
+      "id": "0436757583",
+      "name": "High · 折边与细分拓扑",
+      "params": {
+        "self_intersections": true,
+        "seam_candidates": false,
+        "seam_tolerance": 0.08,
+        "require_valid_surface": true,
+        "report_failures": true,
+        "expected_components": -1,
+        "expected_boundary_loops": -1
+      },
+      "parameter_ports": [
+        "expected_boundary_loops"
+      ]
+    },
+    {
+      "kind": "agent_skill",
+      "x": 10.0,
+      "y": 832.0,
+      "id": "3f98f38ca3",
+      "name": "阶段验收依据",
+      "params": {
+        "file": "skills/checks/SKILL.md"
+      }
+    },
+    {
+      "kind": "exec_switch",
+      "x": 11270.0,
+      "y": 0.0,
+      "id": "982acb417a",
+      "name": "Switch · 是否需要布层分离或软连接",
+      "params": {
+        "condition": false,
+        "true_label": "需要",
+        "false_label": "跳过"
+      }
+    },
+    {
+      "kind": "exec_switch",
+      "x": 12230.0,
+      "y": -710.0,
+      "id": "0ba4befdf1",
+      "name": "Switch · 是否制作 Bind",
+      "params": {
+        "condition": false,
+        "true_label": "制作",
+        "false_label": "跳过"
+      }
+    },
+    {
+      "kind": "exec_switch",
+      "x": 13190.0,
+      "y": -710.0,
+      "id": "1af42f0e2b",
+      "name": "Switch · 是否制作软连接",
+      "params": {
+        "condition": false,
+        "true_label": "制作",
+        "false_label": "跳过"
+      }
+    },
+    {
+      "kind": "exec_gate",
+      "x": 2350.0,
+      "y": 0.0,
+      "id": "403b2e628f",
+      "name": "Gate · 两路选片完成",
+      "params": {}
+    },
+    {
+      "kind": "exec_gate",
+      "x": 7490.0,
+      "y": 0.0,
+      "id": "37fbd8ba61",
+      "name": "Gate · Sim 与 Visual 均已验收",
+      "params": {}
+    },
+    {
+      "kind": "write",
+      "x": 14590.0,
+      "y": 410.0,
+      "id": "5a0d67edb1",
+      "name": "Write · 中间 USDC",
+      "params": {
+        "destination": "",
+        "mode": "intermediate"
+      }
+    },
+    {
+      "kind": "usd_asset_convert",
+      "x": 16310.0,
+      "y": 410.0,
+      "id": "surfaceusd",
+      "name": "转换 · Deformable Surface",
+      "params": {
+        "mode": "deformable_surface",
+        "body_name": "",
+        "material_labels": {},
+        "physics_parameters": {}
+      },
+      "parameter_ports": [
+        "mode",
+        "body_name",
+        "material_labels"
+      ]
+    },
+    {
+      "kind": "write",
+      "x": 16640.0,
+      "y": 410.0,
+      "id": "surfacepath",
+      "name": "Write · 完整 USD Asset",
+      "params": {
+        "destination": "",
+        "mode": "path"
+      },
+      "ai_cap": {
+        "api_profile": "deepseek_fast",
+        "provider": "OpenAI",
+        "model": "gpt-4.1",
+        "instruction": "依据 USD Asset 文件规范核对 asset_files 的入口、source_asset_root 和 resolved_write。服装库最终入口位于外层 Clothes/<资产名>/simready_usd/<资产名>.usda，与 3d_raw 同级的同名子目录专用于中间 USDC。若用户指定备用发布目录，以程序解析的授权目标为准。报告中给出将写入的入口和判断依据，parameters 为空。",
+        "fields": [],
+        "revision": 0,
+        "enabled": true,
+        "frozen": false,
+        "skill_files": [
+          "../../../.agents/skills/usd-asset-package/SKILL.md",
+          "../../../.agents/skills/usd-asset-package/references/asset-files.md"
+        ]
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 14970.0,
+      "y": 410.0,
+      "id": "408e0a0f0a",
+      "name": "AI · Surface 物理配置",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_high",
+        "instruction": "根据当前服装交付报告和引用的 Surface 参数规范配置物理。physics_parameters 是平坦 JSON 对象，键为规范中受支持的 USD 属性全名，类型与清单一致。布尔值用 true/false。规范推荐值由执行器补齐；存在上游标定证据时给出对应值。仅有实测质量依据才给 omniphysics:mass，否则由执行器根据 Sim 面积、密度和厚度估算。reason 说明本轮采用的推荐、标定或估算依据。",
+        "effort": "",
+        "outputs": {
+          "physics_parameters": "object",
+          "reason": "text"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/deformable-surface-physics/SKILL.md"
+        ]
+      }
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 15990.0,
+      "y": 410.0,
+      "id": "faabd16fc9",
+      "name": "AI · Deformable Surface 转换规划",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_high",
+        "instruction": "依据当前交付报告中的资产标识、角色、姿态和软连接，选择 deformable_surface 模式。PhysX 已在上一步写入并回读，转换应保持对应属性。body_name 为柔体主体 USD Prim 名，默认空字符串以沿用资产名；仅在源数据有明确部件名时使用对应 ASCII 标识符。reason 说明本次 High、Sim、可选 Bind 和软连接的映射及分层检查。保留输入的点序与真实材质信息。 material_labels 是从报告 visual_materials 中的原始材质名到语义标签（如 fabric、metal）的映射。只填有证据且需要补充的项，资料不足给 {}，保留已有材质语义。 若源视觉材质仅有通用 shader 名，结合实测交付报告的 structure_notes 判断材质适用范围。如果报告明确交付范围为布料主体且五金独立，可将该主体的通用材质标签设为 fabric，并在理由中引用结构依据。",
+        "effort": "",
+        "outputs": {
+          "mode": "text",
+          "body_name": "text",
+          "reason": "text",
+          "material_labels": "object"
+        },
+        "offline_outputs": null,
+        "skill_files": [
+          "../../../.agents/skills/deformable-surface-outline/SKILL.md",
+          "../../../.agents/skills/usd-asset-package/SKILL.md",
+          "../../../.agents/skills/usd-asset-package/references/asset-files.md"
+        ]
+      }
+    },
+    {
+      "kind": "ai_validate",
+      "x": 15610.0,
+      "y": 410.0,
+      "id": "ef0b88d6f4",
+      "name": "AI 检查 · Surface 物理回读",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "只验收本节点写出的单层物理 USDC。该阶段使用中间 USDC 的根 Xform 作为 PhysX 主体，随后转换到规范要求的 Geometry/<Name>。以物理回读报告的 physics.body、physics.sim、physics.material、schemas、attribute_owners、attribute_types 和 parameters 为当前证据。以 sim_extent_m 和从三角面实测的 area_m2 核对网格尺度。质量无覆盖值时，执行器按实测面积、密度和厚度写入估算质量。source_report 描述添加物理前的几何输入。此关核对 USD 中实际声明的 PhysX 配置，动力学仿真另行验证。",
+        "recovery_points": {
+          "调整物理配置": "408e0a0f0a"
+        },
+        "report_checks": [],
+        "offline_verdict": null,
+        "skill_files": [
+          "../../../.agents/skills/deformable-surface-physics/SKILL.md"
+        ]
+      }
+    },
+    {
+      "kind": "ai_validate",
+      "x": 17350.0,
+      "y": 410.0,
+      "id": "0b98916060",
+      "name": "AI 检查 · USD 结构与交付",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-6.2-sol",
+        "api_profile": "sol_medium",
+        "effort": "",
+        "instruction": "这是写出后的柔体 USD 格式验收。以主报告为证据，它来自对实际目标逐文件核对哈希并重新打开的 USD。核对入口、单位、Geometry 主体与独立 Sim/Visual Mesh、逐网格法线和绕序、绑定姿态点数、物理及视觉材质绑定、默认变体、分层、依赖、等级文档和预览。材质格式检查以报告中从 USD 读回的实际语义和 UsdPreviewSurface 绑定为依据。本节点结果仅表示静态 USD 格式验收，验收所需证据来自上述字段。若主报告有 front_orientation，核对已确认的原料正面对应 USD +Y。unknown 表示源证据不足。",
+        "recovery_points": {
+          "调整转换规划": "faabd16fc9"
+        },
+        "report_checks": [
+          {
+            "field": "report.passed",
+            "value": true,
+            "repair": "调整转换规划"
+          },
+          {
+            "field": "report.package_bytes_match",
+            "value": true,
+            "repair": "调整转换规划"
+          },
+          {
+            "field": "report.composition_errors",
+            "value": [],
+            "repair": "调整转换规划"
+          },
+          {
+            "field": "report.unresolved_dependencies",
+            "value": [],
+            "repair": "调整转换规划"
+          },
+          {
+            "field": "report.physics_material_bound",
+            "value": true,
+            "repair": "调整转换规划"
+          },
+          {
+            "field": "report.usd_preview_surface_bound",
+            "value": true,
+            "repair": "调整转换规划"
+          },
+          {
+            "field": "report.units.up_axis",
+            "value": "Z",
+            "repair": "调整转换规划"
+          }
+        ],
+        "offline_verdict": null,
+        "skill_files": [
+          "../../../.agents/skills/deformable-surface-outline/SKILL.md",
+          "../../../.agents/skills/usd-asset-package/SKILL.md",
+          "../../../.agents/skills/usd-asset-package/references/asset-files.md"
+        ]
+      }
+    },
+    {
+      "kind": "switch",
+      "x": 10950.0,
+      "y": -710.0,
+      "id": "9ab3c6af29",
+      "name": "Switch · 汇总 Bind 与软连接需求",
+      "params": {
+        "datatype": "boolean",
+        "condition": false
+      }
+    },
+    {
+      "kind": "surface_physx",
+      "x": 15290.0,
+      "y": 410.0,
+      "id": "8649ddb46a",
+      "name": "添加 PhysX · 中间 USDC",
+      "params": {
+        "physics_parameters": {}
+      },
+      "parameter_ports": [
+        "physics_parameters"
+      ]
+    },
+    {
+      "kind": "usd_delivery_readback",
+      "x": 17030.0,
+      "y": 410.0,
+      "id": "9c729e0776",
+      "name": "回读 · 已写出 USD",
+      "params": {}
+    },
+    {
+      "kind": "task_supervisor",
+      "x": 10570.0,
+      "y": 394.0,
+      "id": "47ea1484c2",
+      "name": "全局监督 · Sim 连接对象",
+      "params": {
+        "planner": "9eab1be0da",
+        "revisable": [
+          "needs_attachment",
+          "attachment_panels"
+        ],
+        "retained_field": "selected_panels",
+        "max_revisions": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "c5a6b053a6",
+      "output": "file_path",
+      "target": "d729a82663",
+      "input": "file_path"
+    },
+    {
+      "source": "da77aa0f79",
+      "output": "omni_path",
+      "target": "d729a82663",
+      "input": "omni_path"
+    },
+    {
+      "source": "d729a82663",
+      "output": "asset_source",
+      "target": "2874dfde93",
+      "input": "asset_source"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "352028bfb0",
+      "input": "model"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "fa958c3b11",
+      "input": "model"
+    },
+    {
+      "source": "fa958c3b11",
+      "output": "report",
+      "target": "9eab1be0da",
+      "input": "report"
+    },
+    {
+      "source": "de4801c7ca",
+      "output": "document",
+      "target": "9eab1be0da",
+      "input": "document"
+    },
+    {
+      "source": "fa958c3b11",
+      "output": "report",
+      "target": "5a84e1118e",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "5a84e1118e",
+      "input": "text"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "4c85b786c5",
+      "input": "model"
+    },
+    {
+      "source": "5a84e1118e",
+      "output": "sim_panels",
+      "target": "4c85b786c5",
+      "input": "param_panels"
+    },
+    {
+      "source": "5a84e1118e",
+      "output": "exec",
+      "target": "4c85b786c5",
+      "input": "exec"
+    },
+    {
+      "source": "4c85b786c5",
+      "output": "report",
+      "target": "8887322846",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "8887322846",
+      "input": "text"
+    },
+    {
+      "source": "4c85b786c5",
+      "output": "model",
+      "target": "2a6ebb5e6f",
+      "input": "model"
+    },
+    {
+      "source": "8887322846",
+      "output": "exec",
+      "target": "2a6ebb5e6f",
+      "input": "exec"
+    },
+    {
+      "source": "8887322846",
+      "output": "punctures",
+      "target": "2a6ebb5e6f",
+      "input": "param_punctures"
+    },
+    {
+      "source": "8887322846",
+      "output": "seams",
+      "target": "2a6ebb5e6f",
+      "input": "param_seams"
+    },
+    {
+      "source": "8887322846",
+      "output": "middle_pairs",
+      "target": "2a6ebb5e6f",
+      "input": "param_middle_pairs"
+    },
+    {
+      "source": "8887322846",
+      "output": "opening_count",
+      "target": "2a6ebb5e6f",
+      "input": "param_opening_count"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "2a6ebb5e6f",
+      "input": "reference"
+    },
+    {
+      "source": "2a6ebb5e6f",
+      "output": "report",
+      "target": "e21d353f79",
+      "input": "report"
+    },
+    {
+      "source": "2a6ebb5e6f",
+      "output": "exec",
+      "target": "e21d353f79",
+      "input": "exec"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "2488113274",
+      "input": "model"
+    },
+    {
+      "source": "5a84e1118e",
+      "output": "visual_panels",
+      "target": "2488113274",
+      "input": "param_panels"
+    },
+    {
+      "source": "5a84e1118e",
+      "output": "exec",
+      "target": "2488113274",
+      "input": "exec"
+    },
+    {
+      "source": "2488113274",
+      "output": "report",
+      "target": "d020f18602",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "d020f18602",
+      "input": "text"
+    },
+    {
+      "source": "2488113274",
+      "output": "model",
+      "target": "8da5b8337a",
+      "input": "model"
+    },
+    {
+      "source": "d020f18602",
+      "output": "exec",
+      "target": "8da5b8337a",
+      "input": "exec"
+    },
+    {
+      "source": "d020f18602",
+      "output": "punctures",
+      "target": "8da5b8337a",
+      "input": "param_punctures"
+    },
+    {
+      "source": "d020f18602",
+      "output": "seams",
+      "target": "8da5b8337a",
+      "input": "param_seams"
+    },
+    {
+      "source": "d020f18602",
+      "output": "middle_pairs",
+      "target": "8da5b8337a",
+      "input": "param_middle_pairs"
+    },
+    {
+      "source": "d020f18602",
+      "output": "opening_count",
+      "target": "8da5b8337a",
+      "input": "param_opening_count"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "8da5b8337a",
+      "input": "reference"
+    },
+    {
+      "source": "8da5b8337a",
+      "output": "report",
+      "target": "ab70f9c753",
+      "input": "report"
+    },
+    {
+      "source": "8da5b8337a",
+      "output": "exec",
+      "target": "ab70f9c753",
+      "input": "exec"
+    },
+    {
+      "source": "2a6ebb5e6f",
+      "output": "report",
+      "target": "d20bc71bce",
+      "input": "report"
+    },
+    {
+      "source": "e21d353f79",
+      "output": "exec",
+      "target": "d20bc71bce",
+      "input": "exec"
+    },
+    {
+      "source": "2a6ebb5e6f",
+      "output": "model",
+      "target": "d447655914",
+      "input": "model"
+    },
+    {
+      "source": "d20bc71bce",
+      "output": "exec",
+      "target": "d447655914",
+      "input": "exec"
+    },
+    {
+      "source": "d20bc71bce",
+      "output": "target_size",
+      "target": "d447655914",
+      "input": "param_target_size"
+    },
+    {
+      "source": "d447655914",
+      "output": "model",
+      "target": "9d6761ae24",
+      "input": "model"
+    },
+    {
+      "source": "9d6761ae24",
+      "output": "model",
+      "target": "e927b032c8",
+      "input": "model"
+    },
+    {
+      "source": "e927b032c8",
+      "output": "model",
+      "target": "dd70b164d1",
+      "input": "model"
+    },
+    {
+      "source": "8887322846",
+      "output": "opening_count",
+      "target": "dd70b164d1",
+      "input": "param_expected_boundary_loops"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "report",
+      "target": "f60877d5a4",
+      "input": "report"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "exec",
+      "target": "f60877d5a4",
+      "input": "exec"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "d2f986668e",
+      "input": "model"
+    },
+    {
+      "source": "8da5b8337a",
+      "output": "report",
+      "target": "5250fa2c84",
+      "input": "report"
+    },
+    {
+      "source": "ab70f9c753",
+      "output": "exec",
+      "target": "5250fa2c84",
+      "input": "exec"
+    },
+    {
+      "source": "8da5b8337a",
+      "output": "model",
+      "target": "3e3c5df615",
+      "input": "model"
+    },
+    {
+      "source": "5250fa2c84",
+      "output": "exec",
+      "target": "3e3c5df615",
+      "input": "exec"
+    },
+    {
+      "source": "5250fa2c84",
+      "output": "target_count",
+      "target": "3e3c5df615",
+      "input": "param_target_count"
+    },
+    {
+      "source": "5250fa2c84",
+      "output": "guide_weight",
+      "target": "3e3c5df615",
+      "input": "param_guide_weight"
+    },
+    {
+      "source": "5250fa2c84",
+      "output": "adaptive",
+      "target": "3e3c5df615",
+      "input": "param_adaptive"
+    },
+    {
+      "source": "3e3c5df615",
+      "output": "report",
+      "target": "36be79e212",
+      "input": "report"
+    },
+    {
+      "source": "3e3c5df615",
+      "output": "exec",
+      "target": "36be79e212",
+      "input": "exec"
+    },
+    {
+      "source": "3e3c5df615",
+      "output": "report",
+      "target": "a56a94d4a2",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "a56a94d4a2",
+      "input": "text"
+    },
+    {
+      "source": "36be79e212",
+      "output": "exec",
+      "target": "a56a94d4a2",
+      "input": "exec"
+    },
+    {
+      "source": "3e3c5df615",
+      "output": "model",
+      "target": "b8a5d313ff",
+      "input": "model"
+    },
+    {
+      "source": "a56a94d4a2",
+      "output": "exec",
+      "target": "b8a5d313ff",
+      "input": "exec"
+    },
+    {
+      "source": "a56a94d4a2",
+      "output": "decisions",
+      "target": "b8a5d313ff",
+      "input": "param_decisions"
+    },
+    {
+      "source": "b8a5d313ff",
+      "output": "report",
+      "target": "c281006b38",
+      "input": "report"
+    },
+    {
+      "source": "b8a5d313ff",
+      "output": "exec",
+      "target": "c281006b38",
+      "input": "exec"
+    },
+    {
+      "source": "b8a5d313ff",
+      "output": "report",
+      "target": "cac6f09314",
+      "input": "report"
+    },
+    {
+      "source": "c281006b38",
+      "output": "exec",
+      "target": "cac6f09314",
+      "input": "exec"
+    },
+    {
+      "source": "b8a5d313ff",
+      "output": "model",
+      "target": "36cb4ac4ab",
+      "input": "model"
+    },
+    {
+      "source": "cac6f09314",
+      "output": "exec",
+      "target": "36cb4ac4ab",
+      "input": "exec"
+    },
+    {
+      "source": "cac6f09314",
+      "output": "method",
+      "target": "36cb4ac4ab",
+      "input": "param_method"
+    },
+    {
+      "source": "cac6f09314",
+      "output": "padding",
+      "target": "36cb4ac4ab",
+      "input": "param_padding"
+    },
+    {
+      "source": "8da5b8337a",
+      "output": "model",
+      "target": "36cb4ac4ab",
+      "input": "reference"
+    },
+    {
+      "source": "b8a5d313ff",
+      "output": "report",
+      "target": "36cb4ac4ab",
+      "input": "selection"
+    },
+    {
+      "source": "36cb4ac4ab",
+      "output": "report",
+      "target": "eedf2e4a6b",
+      "input": "report"
+    },
+    {
+      "source": "36cb4ac4ab",
+      "output": "exec",
+      "target": "eedf2e4a6b",
+      "input": "exec"
+    },
+    {
+      "source": "36cb4ac4ab",
+      "output": "model",
+      "target": "dea5b0af46",
+      "input": "model"
+    },
+    {
+      "source": "36cb4ac4ab",
+      "output": "model",
+      "target": "6ee48f930f",
+      "input": "model"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "6ee48f930f",
+      "input": "reference"
+    },
+    {
+      "source": "6ee48f930f",
+      "output": "report",
+      "target": "8674ccf476",
+      "input": "report"
+    },
+    {
+      "source": "6ee48f930f",
+      "output": "report",
+      "target": "bbf7597add",
+      "input": "report"
+    },
+    {
+      "source": "8674ccf476",
+      "output": "exec",
+      "target": "bbf7597add",
+      "input": "exec"
+    },
+    {
+      "source": "6ee48f930f",
+      "output": "model",
+      "target": "049d874554",
+      "input": "model"
+    },
+    {
+      "source": "bbf7597add",
+      "output": "exec",
+      "target": "049d874554",
+      "input": "exec"
+    },
+    {
+      "source": "bbf7597add",
+      "output": "shape_smoothing",
+      "target": "049d874554",
+      "input": "param_shape_smoothing"
+    },
+    {
+      "source": "049d874554",
+      "output": "model",
+      "target": "bdc129f77d",
+      "input": "model"
+    },
+    {
+      "source": "bdc129f77d",
+      "output": "model",
+      "target": "41092a2d76",
+      "input": "model"
+    },
+    {
+      "source": "41092a2d76",
+      "output": "report",
+      "target": "34202f61a9",
+      "input": "report"
+    },
+    {
+      "source": "41092a2d76",
+      "output": "exec",
+      "target": "34202f61a9",
+      "input": "exec"
+    },
+    {
+      "source": "41092a2d76",
+      "output": "model",
+      "target": "a05b1659bd",
+      "input": "model"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "0c8123f563",
+      "input": "raw"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "0c8123f563",
+      "input": "sim"
+    },
+    {
+      "source": "36cb4ac4ab",
+      "output": "model",
+      "target": "0c8123f563",
+      "input": "low"
+    },
+    {
+      "source": "41092a2d76",
+      "output": "model",
+      "target": "0c8123f563",
+      "input": "high"
+    },
+    {
+      "source": "8887322846",
+      "output": "opening_count",
+      "target": "0c8123f563",
+      "input": "param_expected_sim_openings"
+    },
+    {
+      "source": "d020f18602",
+      "output": "opening_count",
+      "target": "0c8123f563",
+      "input": "param_expected_low_openings"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "0c8123f563",
+      "input": "param_structure_notes"
+    },
+    {
+      "source": "4b35061357",
+      "output": "exec_true",
+      "target": "0c8123f563",
+      "input": "exec"
+    },
+    {
+      "source": "0c8123f563",
+      "output": "exec",
+      "target": "end",
+      "input": "exec"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "model",
+      "target": "974ac52571",
+      "input": "raw"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "974ac52571",
+      "input": "sim"
+    },
+    {
+      "source": "36cb4ac4ab",
+      "output": "model",
+      "target": "974ac52571",
+      "input": "low"
+    },
+    {
+      "source": "41092a2d76",
+      "output": "model",
+      "target": "974ac52571",
+      "input": "high"
+    },
+    {
+      "source": "8887322846",
+      "output": "opening_count",
+      "target": "974ac52571",
+      "input": "param_expected_sim_openings"
+    },
+    {
+      "source": "d020f18602",
+      "output": "opening_count",
+      "target": "974ac52571",
+      "input": "param_expected_low_openings"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "974ac52571",
+      "input": "param_structure_notes"
+    },
+    {
+      "source": "4b35061357",
+      "output": "exec_false",
+      "target": "974ac52571",
+      "input": "exec"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "41c30bd17e",
+      "input": "model"
+    },
+    {
+      "source": "41c30bd17e",
+      "output": "report",
+      "target": "eb0bbbbef8",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "structure",
+      "target": "eb0bbbbef8",
+      "input": "text"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "1289ef77fc",
+      "input": "model"
+    },
+    {
+      "source": "41c30bd17e",
+      "output": "report",
+      "target": "1289ef77fc",
+      "input": "selection"
+    },
+    {
+      "source": "1289ef77fc",
+      "output": "model",
+      "target": "0c8123f563",
+      "input": "bind_sim"
+    },
+    {
+      "source": "1289ef77fc",
+      "output": "model",
+      "target": "974ac52571",
+      "input": "bind_sim"
+    },
+    {
+      "source": "41092a2d76",
+      "output": "model",
+      "target": "9ee76ae499",
+      "input": "model"
+    },
+    {
+      "source": "41c30bd17e",
+      "output": "report",
+      "target": "9ee76ae499",
+      "input": "selection"
+    },
+    {
+      "source": "9ee76ae499",
+      "output": "model",
+      "target": "0c8123f563",
+      "input": "bind_high"
+    },
+    {
+      "source": "9ee76ae499",
+      "output": "model",
+      "target": "974ac52571",
+      "input": "bind_high"
+    },
+    {
+      "source": "dd70b164d1",
+      "output": "model",
+      "target": "e86ac13489",
+      "input": "model"
+    },
+    {
+      "source": "41c30bd17e",
+      "output": "report",
+      "target": "e86ac13489",
+      "input": "selection"
+    },
+    {
+      "source": "e86ac13489",
+      "output": "report",
+      "target": "974ac52571",
+      "input": "attachment"
+    },
+    {
+      "source": "4c85b786c5",
+      "output": "report",
+      "target": "371196777f",
+      "input": "report"
+    },
+    {
+      "source": "2488113274",
+      "output": "report",
+      "target": "371196777f",
+      "input": "secondary"
+    },
+    {
+      "source": "371196777f",
+      "output": "exec",
+      "target": "8887322846",
+      "input": "exec"
+    },
+    {
+      "source": "371196777f",
+      "output": "exec",
+      "target": "d020f18602",
+      "input": "exec"
+    },
+    {
+      "source": "bdc129f77d",
+      "output": "model",
+      "target": "0436757583",
+      "input": "model"
+    },
+    {
+      "source": "0436757583",
+      "output": "report",
+      "target": "34202f61a9",
+      "input": "secondary"
+    },
+    {
+      "source": "d020f18602",
+      "output": "opening_count",
+      "target": "0436757583",
+      "input": "param_expected_boundary_loops"
+    },
+    {
+      "source": "e86ac13489",
+      "output": "report",
+      "target": "0c8123f563",
+      "input": "attachment"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "e21d353f79",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "ab70f9c753",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "f60877d5a4",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "36be79e212",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "c281006b38",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "eedf2e4a6b",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "8674ccf476",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "34202f61a9",
+      "input": "document"
+    },
+    {
+      "source": "3f98f38ca3",
+      "output": "document",
+      "target": "371196777f",
+      "input": "document"
+    },
+    {
+      "source": "begin",
+      "output": "exec",
+      "target": "2874dfde93",
+      "input": "exec"
+    },
+    {
+      "source": "2874dfde93",
+      "output": "exec",
+      "target": "fa958c3b11",
+      "input": "exec"
+    },
+    {
+      "source": "fa958c3b11",
+      "output": "exec",
+      "target": "9eab1be0da",
+      "input": "exec"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "exec",
+      "target": "5a84e1118e",
+      "input": "exec"
+    },
+    {
+      "source": "d447655914",
+      "output": "exec",
+      "target": "9d6761ae24",
+      "input": "exec"
+    },
+    {
+      "source": "9d6761ae24",
+      "output": "exec",
+      "target": "e927b032c8",
+      "input": "exec"
+    },
+    {
+      "source": "e927b032c8",
+      "output": "exec",
+      "target": "dd70b164d1",
+      "input": "exec"
+    },
+    {
+      "source": "6ee48f930f",
+      "output": "exec",
+      "target": "8674ccf476",
+      "input": "exec"
+    },
+    {
+      "source": "049d874554",
+      "output": "exec",
+      "target": "bdc129f77d",
+      "input": "exec"
+    },
+    {
+      "source": "bdc129f77d",
+      "output": "exec",
+      "target": "0436757583",
+      "input": "exec"
+    },
+    {
+      "source": "0436757583",
+      "output": "exec",
+      "target": "41092a2d76",
+      "input": "exec"
+    },
+    {
+      "source": "982acb417a",
+      "output": "exec_false",
+      "target": "4b35061357",
+      "input": "exec"
+    },
+    {
+      "source": "982acb417a",
+      "output": "exec_true",
+      "target": "41c30bd17e",
+      "input": "exec"
+    },
+    {
+      "source": "41c30bd17e",
+      "output": "exec",
+      "target": "eb0bbbbef8",
+      "input": "exec"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "exec",
+      "target": "0ba4befdf1",
+      "input": "exec"
+    },
+    {
+      "source": "0ba4befdf1",
+      "output": "exec_true",
+      "target": "1289ef77fc",
+      "input": "exec"
+    },
+    {
+      "source": "0ba4befdf1",
+      "output": "exec_false",
+      "target": "1af42f0e2b",
+      "input": "exec"
+    },
+    {
+      "source": "1289ef77fc",
+      "output": "exec",
+      "target": "9ee76ae499",
+      "input": "exec"
+    },
+    {
+      "source": "9ee76ae499",
+      "output": "exec",
+      "target": "1af42f0e2b",
+      "input": "exec"
+    },
+    {
+      "source": "1af42f0e2b",
+      "output": "exec_true",
+      "target": "e86ac13489",
+      "input": "exec"
+    },
+    {
+      "source": "1af42f0e2b",
+      "output": "exec_false",
+      "target": "4b35061357",
+      "input": "exec"
+    },
+    {
+      "source": "e86ac13489",
+      "output": "exec",
+      "target": "4b35061357",
+      "input": "exec"
+    },
+    {
+      "source": "4c85b786c5",
+      "output": "exec",
+      "target": "403b2e628f",
+      "input": "exec_a"
+    },
+    {
+      "source": "2488113274",
+      "output": "exec",
+      "target": "403b2e628f",
+      "input": "exec_b"
+    },
+    {
+      "source": "403b2e628f",
+      "output": "exec",
+      "target": "371196777f",
+      "input": "exec"
+    },
+    {
+      "source": "f60877d5a4",
+      "output": "exec",
+      "target": "37fbd8ba61",
+      "input": "exec_a"
+    },
+    {
+      "source": "eedf2e4a6b",
+      "output": "exec",
+      "target": "37fbd8ba61",
+      "input": "exec_b"
+    },
+    {
+      "source": "37fbd8ba61",
+      "output": "exec",
+      "target": "6ee48f930f",
+      "input": "exec"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_attachment",
+      "target": "41c30bd17e",
+      "input": "param_needs_attachment"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_bind",
+      "target": "41c30bd17e",
+      "input": "param_needs_bind"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_bind",
+      "target": "1289ef77fc",
+      "input": "param_required"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "bind_sites",
+      "target": "1289ef77fc",
+      "input": "param_site_ids"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "distance",
+      "target": "1289ef77fc",
+      "input": "param_distance"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_bind",
+      "target": "9ee76ae499",
+      "input": "param_required"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "bind_sites",
+      "target": "9ee76ae499",
+      "input": "param_site_ids"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "distance",
+      "target": "9ee76ae499",
+      "input": "param_distance"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_attachment",
+      "target": "e86ac13489",
+      "input": "param_required"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "attachments",
+      "target": "e86ac13489",
+      "input": "param_site_ids"
+    },
+    {
+      "source": "eb0bbbbef8",
+      "output": "stiffness",
+      "target": "e86ac13489",
+      "input": "param_stiffness"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_bind",
+      "target": "9ab3c6af29",
+      "input": "condition"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_bind",
+      "target": "9ab3c6af29",
+      "input": "true"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_attachment",
+      "target": "9ab3c6af29",
+      "input": "false"
+    },
+    {
+      "source": "9ab3c6af29",
+      "output": "value",
+      "target": "982acb417a",
+      "input": "condition"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_bind",
+      "target": "0ba4befdf1",
+      "input": "condition"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_attachment",
+      "target": "1af42f0e2b",
+      "input": "condition"
+    },
+    {
+      "source": "974ac52571",
+      "output": "exec",
+      "target": "5a0d67edb1",
+      "input": "exec"
+    },
+    {
+      "source": "5a0d67edb1",
+      "output": "exec",
+      "target": "408e0a0f0a",
+      "input": "exec"
+    },
+    {
+      "source": "408e0a0f0a",
+      "output": "exec",
+      "target": "8649ddb46a",
+      "input": "exec"
+    },
+    {
+      "source": "8649ddb46a",
+      "output": "exec",
+      "target": "ef0b88d6f4",
+      "input": "exec"
+    },
+    {
+      "source": "ef0b88d6f4",
+      "output": "exec",
+      "target": "faabd16fc9",
+      "input": "exec"
+    },
+    {
+      "source": "faabd16fc9",
+      "output": "exec",
+      "target": "surfaceusd",
+      "input": "exec"
+    },
+    {
+      "source": "surfaceusd",
+      "output": "exec",
+      "target": "surfacepath",
+      "input": "exec"
+    },
+    {
+      "source": "surfacepath",
+      "output": "exec",
+      "target": "9c729e0776",
+      "input": "exec"
+    },
+    {
+      "source": "9c729e0776",
+      "output": "exec",
+      "target": "0b98916060",
+      "input": "exec"
+    },
+    {
+      "source": "0b98916060",
+      "output": "exec",
+      "target": "end",
+      "input": "exec"
+    },
+    {
+      "source": "974ac52571",
+      "output": "asset_files",
+      "target": "5a0d67edb1",
+      "input": "asset_files"
+    },
+    {
+      "source": "5a0d67edb1",
+      "output": "asset_files",
+      "target": "8649ddb46a",
+      "input": "asset_files"
+    },
+    {
+      "source": "8649ddb46a",
+      "output": "asset_files",
+      "target": "surfaceusd",
+      "input": "asset_files"
+    },
+    {
+      "source": "surfaceusd",
+      "output": "asset_files",
+      "target": "surfacepath",
+      "input": "asset_files"
+    },
+    {
+      "source": "surfacepath",
+      "output": "asset_files",
+      "target": "9c729e0776",
+      "input": "asset_files"
+    },
+    {
+      "source": "974ac52571",
+      "output": "report",
+      "target": "408e0a0f0a",
+      "input": "report"
+    },
+    {
+      "source": "974ac52571",
+      "output": "report",
+      "target": "faabd16fc9",
+      "input": "report"
+    },
+    {
+      "source": "408e0a0f0a",
+      "output": "physics_parameters",
+      "target": "8649ddb46a",
+      "input": "param_physics_parameters"
+    },
+    {
+      "source": "faabd16fc9",
+      "output": "mode",
+      "target": "surfaceusd",
+      "input": "param_mode"
+    },
+    {
+      "source": "faabd16fc9",
+      "output": "body_name",
+      "target": "surfaceusd",
+      "input": "param_body_name"
+    },
+    {
+      "source": "faabd16fc9",
+      "output": "material_labels",
+      "target": "surfaceusd",
+      "input": "param_material_labels"
+    },
+    {
+      "source": "8649ddb46a",
+      "output": "report",
+      "target": "ef0b88d6f4",
+      "input": "report"
+    },
+    {
+      "source": "408e0a0f0a",
+      "output": "reason",
+      "target": "ef0b88d6f4",
+      "input": "text"
+    },
+    {
+      "source": "9c729e0776",
+      "output": "report",
+      "target": "0b98916060",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "source_front_axis",
+      "target": "974ac52571",
+      "input": "param_source_front_axis"
+    },
+    {
+      "source": "surfaceusd",
+      "output": "report",
+      "target": "surfacepath",
+      "input": "ai_context"
+    },
+    {
+      "source": "34202f61a9",
+      "output": "exec",
+      "target": "47ea1484c2",
+      "input": "exec"
+    },
+    {
+      "source": "47ea1484c2",
+      "output": "exec",
+      "target": "982acb417a",
+      "input": "exec"
+    },
+    {
+      "source": "4c85b786c5",
+      "output": "report",
+      "target": "47ea1484c2",
+      "input": "report"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "needs_attachment",
+      "target": "47ea1484c2",
+      "input": "required"
+    },
+    {
+      "source": "9eab1be0da",
+      "output": "attachment_panels",
+      "target": "47ea1484c2",
+      "input": "requested"
+    }
+  ],
+  "mesh_reference": "352028bfb0",
+  "groups": {
+    "7028f68b1e": {
+      "title": "原料与结构",
+      "color": "#4a6559",
+      "members": [
+        "c5a6b053a6",
+        "da77aa0f79",
+        "d729a82663",
+        "2874dfde93",
+        "352028bfb0",
+        "fa958c3b11",
+        "9eab1be0da",
+        "de4801c7ca",
+        "3f98f38ca3"
+      ]
+    },
+    "4db55b5e76": {
+      "title": "材料分层",
+      "color": "#526784",
+      "members": [
+        "5a84e1118e",
+        "4c85b786c5",
+        "2488113274",
+        "371196777f",
+        "403b2e628f"
+      ]
+    },
+    "3528abf443": {
+      "title": "Sim 基面与中面",
+      "color": "#685474",
+      "members": [
+        "8887322846",
+        "2a6ebb5e6f",
+        "e21d353f79"
+      ]
+    },
+    "c7919a1564": {
+      "title": "Visual 外观基面",
+      "color": "#4a6559",
+      "members": [
+        "d020f18602",
+        "8da5b8337a",
+        "ab70f9c753"
+      ]
+    },
+    "9bc3fa5e41": {
+      "title": "Sim 三角重拓扑",
+      "color": "#526784",
+      "members": [
+        "d20bc71bce",
+        "d447655914",
+        "9d6761ae24",
+        "e927b032c8",
+        "dd70b164d1",
+        "f60877d5a4",
+        "d2f986668e"
+      ]
+    },
+    "0765f30f4d": {
+      "title": "Low 四边面面流",
+      "color": "#685474",
+      "members": [
+        "5250fa2c84",
+        "3e3c5df615",
+        "36be79e212"
+      ]
+    },
+    "cdadddf185": {
+      "title": "Visual 边缘内折",
+      "color": "#4a6559",
+      "members": [
+        "a56a94d4a2",
+        "b8a5d313ff",
+        "c281006b38"
+      ]
+    },
+    "1b277b9326": {
+      "title": "版片 UV",
+      "color": "#526784",
+      "members": [
+        "cac6f09314",
+        "36cb4ac4ab",
+        "eedf2e4a6b",
+        "dea5b0af46"
+      ]
+    },
+    "5994f7ab9d": {
+      "title": "分支联动",
+      "color": "#685474",
+      "members": [
+        "6ee48f930f",
+        "8674ccf476",
+        "37fbd8ba61"
+      ]
+    },
+    "5fdd7454f4": {
+      "title": "High 细分与验收",
+      "color": "#4a6559",
+      "members": [
+        "bbf7597add",
+        "049d874554",
+        "bdc129f77d",
+        "41092a2d76",
+        "34202f61a9",
+        "a05b1659bd",
+        "0436757583"
+      ]
+    },
+    "73e77f8c99": {
+      "title": "交付与发布",
+      "color": "#526784",
+      "members": [
+        "4b35061357",
+        "0c8123f563",
+        "974ac52571"
+      ]
+    },
+    "47ea1484c2": {
+      "title": "全局监督",
+      "color": "#92663d",
+      "members": [
+        "47ea1484c2"
+      ]
+    },
+    "912fcd15d2": {
+      "title": "条件制作 · Bind 与软连接",
+      "color": "#586479",
+      "members": [
+        "41c30bd17e",
+        "eb0bbbbef8",
+        "1289ef77fc",
+        "9ee76ae499",
+        "e86ac13489",
+        "982acb417a",
+        "0ba4befdf1",
+        "1af42f0e2b",
+        "9ab3c6af29"
+      ]
+    },
+    "992ad75bf8": {
+      "title": "中间 USDC 保存",
+      "color": "#526784",
+      "members": [
+        "5a0d67edb1"
+      ]
+    },
+    "ffcc431fce": {
+      "title": "Surface 物理添加与回读",
+      "color": "#685474",
+      "members": [
+        "408e0a0f0a",
+        "8649ddb46a",
+        "ef0b88d6f4"
+      ]
+    },
+    "b3c5a05342": {
+      "title": "USD 转换与写出",
+      "color": "#4a6559",
+      "members": [
+        "faabd16fc9",
+        "surfaceusd",
+        "surfacepath"
+      ]
+    },
+    "e41598501c": {
+      "title": "最终 USD 格式验收",
+      "color": "#526784",
+      "members": [
+        "9c729e0776",
+        "0b98916060"
+      ]
+    }
+  }
+}

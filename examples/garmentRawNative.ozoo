@@ -1,0 +1,556 @@
+{
+  "schema": "1011USD/1",
+  "name": "garmentRawNative",
+  "category": "deformable",
+  "nodes": [
+    {
+      "kind": "begin",
+      "x": 0,
+      "y": -225,
+      "id": "begin",
+      "name": "Begin",
+      "params": {}
+    },
+    {
+      "kind": "end",
+      "x": 6820,
+      "y": 105,
+      "id": "end",
+      "name": "End",
+      "params": {}
+    },
+    {
+      "kind": "text_input",
+      "x": 0,
+      "y": 40,
+      "id": "b3c21f06b2",
+      "name": "服装描述（可选）",
+      "params": {
+        "text": ""
+      }
+    },
+    {
+      "kind": "image_input",
+      "x": 0,
+      "y": 350,
+      "id": "a664725393",
+      "name": "服装参考图（可多视图）",
+      "params": {
+        "files": []
+      }
+    },
+    {
+      "kind": "garment_reference",
+      "x": 390,
+      "y": 105,
+      "id": "13676ac3b7",
+      "name": "读取原图与打版参数",
+      "params": {}
+    },
+    {
+      "kind": "exec_switch",
+      "x": 780,
+      "y": -225,
+      "id": "a133b26e7f",
+      "name": "已有参考图",
+      "params": {
+        "condition": false
+      }
+    },
+    {
+      "kind": "image_generate",
+      "x": 1160,
+      "y": -225,
+      "id": "c36b70d69c",
+      "name": "文字生成服装参考图",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-image-1.5",
+        "mode": "text",
+        "count": 1,
+        "size": "1024x1024",
+        "quality": "medium",
+        "prompt": "Single garment, front view, on an invisible mannequin in the requested pose, neutral background."
+      }
+    },
+    {
+      "kind": "switch",
+      "x": 1540,
+      "y": 105,
+      "id": "5ce02a0f5f",
+      "name": "使用输入图或生成图",
+      "params": {
+        "datatype": "image",
+        "condition": false
+      }
+    },
+    {
+      "kind": "garment_coordinate_reference",
+      "x": 1910,
+      "y": 105,
+      "id": "d47ee03297",
+      "name": "参考图坐标尺",
+      "params": {
+        "panel_candidates": false,
+        "include_clean": true
+      }
+    },
+    {
+      "kind": "garment_proportions",
+      "x": 1910,
+      "y": 480,
+      "id": "59ce1363a6",
+      "name": "实测轮廓与宽厚比",
+      "params": {}
+    },
+    {
+      "kind": "ai_recognize",
+      "x": 2290,
+      "y": 105,
+      "id": "21efb1f996",
+      "name": "AI 总体规划 · 版型、缝制与细节",
+      "params": {
+        "provider": "OpenAI",
+        "model": "gpt-4.1-mini",
+        "api_profile": "",
+        "instruction": "\nname（小写英文及下划线），color（#RRGGBB），fabric（light/medium/heavy），front_open（上衣前中从领到摆全开），\nobserved、assumptions、unmodeled（各为字符串数组），body_length_cm（厘米，从肩顶或腰口到下摆/裤脚），\nneck_cm（上衣领窝预计缝线周长，32–130 cm，无领窝填 null），placket_cm（只用于局部短门襟，0–40 cm）。\n从领到摆全开的拉链上衣，front_open=true、placket_cm=0、buttons=0；全长拉链的长度不能填进短门襟。\n全长纽扣衬衫使用 front_open=true、placket_cm=0 和可见扣数。另用 plan.buttoned 标明照片里门襟是否扣合，无法判断则省略。\nbuttons（门襟圆扣数 0–8），parameters（扁平键值对象，键和值仅从目录选，省略的参数采用默认）。\nparameters 必含 meta.upper、meta.bottom、meta.wb，未用填 null。宽松量、领袖、腰头、裤腿或裙摆按原图。\n有袖上装必须明确给 sleeve.sleeveless=false、sleeve.length、sleeve.end_width、sleeve.sleeve_angle。\nsleeve.end_width 是相对宽度（从目录取比例值）。sleeve.length 是手臂长度的比例，长袖通常 0.9–1.05，默认 0.3 是短袖。sleeve.sleeve_angle 取纸样常用缝制角度。\n\n有独立立领、翻领或帽子必须选 collar.component.style 和对应可用尺寸。立领建议 Turtle 与 collar.component.depth。\n看到上衣衣身盖在独立收口带上时，在上装纸样选 meta.wb=StraightWB，按可见带高和围度给 waistband.width 与 waistband.waist。立起领座同时有翻下的领叶时，选 SimpleLapel 和 lapel_standing=true，并给 plan.turn_down_leaf=true 以裁出、缝合独立翻领外片。分别检查外层 V 领、内翻领、领尖及短门襟，缺少可生成层时在 unmodeled 中列明。\n先比较肩、袖口、下摆在照片中的高度。袖管堆褶与袖口止于前臂同时可见时，按可见穿着长度规划七分袖，把堆褶列为整衣验收重点。\n如果袖口有独立束带，判断袖口纸样是否适合 CuffBand。按目录估计合理 cuff_len。\n纸样只造实际存在的结构。拉链线、斜插袋、无法定位的叠层记录在 unmodeled，不能改成胸前贴袋。\n独立下装 front_open=false、placket_cm=0、buttons=0，拉链、腰扣及叠层写入 unmodeled。\npockets 为贴袋数组，左右各最多一只。每项含 location（chest 或 thigh_side）、side（wearer_left 或\nwearer_right）、width_cm（胸袋 4–18，裤袋 4–24）、height_cm（胸袋 4–20，裤袋 4–30）、tip_cm（0–4）、\nflap_cm（无盖填 0，有盖不高于 10 或半个袋高）、top_fraction（0.12–0.62）。逐一核对胸袋和大腿侧袋的袋口、袋底形状及独立盖片，每个可定位的外贴袋都应出现在 plan.pockets。单侧可见的袋子不要镜像补全。斜插袋单列为未覆盖结构。\n可选 trim_colors 只允许对 collar/waistband/pocket/flap/placket/button/cuff 指定 #RRGGBB。\nestimated depth 属跨款推定，侧面存在时以侧面原图为准。不可归类时 plan={\"unsupported\":\"原因\"}。\n\n\n你是本产线唯一的规划师。只返回 plan 和 detail 两个对象。\nplan 使用以上 GarmentCode 字段生成二维裁片及缝线参考。所有 pockets 均在 plan 内。\n不能归入胸袋或裤侧贴袋的外袋写入 plan.unmodeled，保留其在原图上的位置和形状。\ndetail 含 source_views 和 reason。每个原图来源提供干净图和标尺图各一张，两张共享一个编号。\n每个来源仅标一次，例如 {\"source\":1,\"view\":\"front\"}。方向限 front/back/left/right/unknown。\nreason 记录帽口、翻领、门襟、袋口、褶皱或下缘等有证据的验收重点。\n最终可见成衣从整件服装原图直接建模一次，保留原生几何和 UV，姿态调整在原模对照之后。",
+        "effort": "",
+        "outputs": {
+          "plan": "object",
+          "detail": "object"
+        },
+        "offline_outputs": null
+      }
+    },
+    {
+      "kind": "garment_pattern",
+      "x": 2700,
+      "y": 510,
+      "id": "bc7da88548",
+      "name": "二维纸样与缝线 · 制作参考",
+      "params": {
+        "sewing_reference": true
+      }
+    },
+    {
+      "kind": "garment_native_jobs",
+      "x": 3920,
+      "y": 105,
+      "id": "196805dfae",
+      "name": "整衣任务 · 原图与多视角",
+      "params": {
+        "whole_from_pattern": true
+      }
+    },
+    {
+      "kind": "foreach",
+      "x": 4340,
+      "y": 105,
+      "id": "85fa07c733",
+      "name": "执行整衣任务（每件一次）",
+      "params": {
+        "count": 0
+      }
+    },
+    {
+      "kind": "garment_native_reference",
+      "x": 4750,
+      "y": -260,
+      "id": "f4cb2a79a9",
+      "name": "读取整件服装视图",
+      "params": {}
+    },
+    {
+      "kind": "tripo",
+      "x": 5150,
+      "y": -260,
+      "id": "ac6e91978d",
+      "name": "Tripo · 整衣原生细节",
+      "params": {
+        "operation": "image-to-model",
+        "prompt": "",
+        "source": "",
+        "options": {
+          "image-to-model": {
+            "model": "v3.1-20260211",
+            "texture": false,
+            "pbr": false,
+            "generate_parts": true,
+            "export_uv": true
+          }
+        }
+      }
+    },
+    {
+      "kind": "garment_panel_result",
+      "x": 5550,
+      "y": -260,
+      "id": "bd8d89a238",
+      "name": "核对整衣网格与任务 ID",
+      "params": {}
+    },
+    {
+      "kind": "garment_native_register",
+      "x": 5550,
+      "y": 105,
+      "id": "c4d6d9e054",
+      "name": "细节模型 · 原生 UV 与空材质",
+      "params": {}
+    },
+    {
+      "kind": "garment_benchmark",
+      "x": 5980,
+      "y": 105,
+      "id": "76eb36bdff",
+      "name": "验收 · 同款原模几何对照",
+      "params": {
+        "reference_obj": ""
+      }
+    },
+    {
+      "kind": "garment_clearance",
+      "x": 6400,
+      "y": 105,
+      "id": "241ff7dd25",
+      "name": "验收后 · 袖姿及裤腿、吊坠间隙",
+      "params": {
+        "gap_percent": 5.0,
+        "parts": "自动",
+        "pendant_group": ""
+      }
+    },
+    {
+      "kind": "mesh_preview",
+      "x": 6400,
+      "y": 500,
+      "id": "8e505edf66",
+      "name": "原始服装预览",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "begin",
+      "output": "exec",
+      "target": "13676ac3b7",
+      "input": "exec"
+    },
+    {
+      "source": "b3c21f06b2",
+      "output": "text",
+      "target": "13676ac3b7",
+      "input": "text"
+    },
+    {
+      "source": "a664725393",
+      "output": "images",
+      "target": "13676ac3b7",
+      "input": "image"
+    },
+    {
+      "source": "13676ac3b7",
+      "output": "exec",
+      "target": "a133b26e7f",
+      "input": "exec"
+    },
+    {
+      "source": "13676ac3b7",
+      "output": "boolean",
+      "target": "a133b26e7f",
+      "input": "condition"
+    },
+    {
+      "source": "a133b26e7f",
+      "output": "exec_false",
+      "target": "c36b70d69c",
+      "input": "exec"
+    },
+    {
+      "source": "13676ac3b7",
+      "output": "text",
+      "target": "c36b70d69c",
+      "input": "text"
+    },
+    {
+      "source": "13676ac3b7",
+      "output": "boolean",
+      "target": "5ce02a0f5f",
+      "input": "condition"
+    },
+    {
+      "source": "a664725393",
+      "output": "images",
+      "target": "5ce02a0f5f",
+      "input": "true"
+    },
+    {
+      "source": "c36b70d69c",
+      "output": "images",
+      "target": "5ce02a0f5f",
+      "input": "false"
+    },
+    {
+      "source": "5ce02a0f5f",
+      "output": "value",
+      "target": "d47ee03297",
+      "input": "images"
+    },
+    {
+      "source": "5ce02a0f5f",
+      "output": "value",
+      "target": "59ce1363a6",
+      "input": "image"
+    },
+    {
+      "source": "d47ee03297",
+      "output": "images",
+      "target": "21efb1f996",
+      "input": "images"
+    },
+    {
+      "source": "13676ac3b7",
+      "output": "exec",
+      "target": "21efb1f996",
+      "input": "exec"
+    },
+    {
+      "source": "13676ac3b7",
+      "output": "document",
+      "target": "21efb1f996",
+      "input": "document"
+    },
+    {
+      "source": "b3c21f06b2",
+      "output": "text",
+      "target": "21efb1f996",
+      "input": "text"
+    },
+    {
+      "source": "59ce1363a6",
+      "output": "report",
+      "target": "21efb1f996",
+      "input": "report"
+    },
+    {
+      "source": "21efb1f996",
+      "output": "exec",
+      "target": "bc7da88548",
+      "input": "exec"
+    },
+    {
+      "source": "21efb1f996",
+      "output": "plan",
+      "target": "bc7da88548",
+      "input": "object"
+    },
+    {
+      "source": "21efb1f996",
+      "output": "exec",
+      "target": "196805dfae",
+      "input": "exec"
+    },
+    {
+      "source": "21efb1f996",
+      "output": "plan",
+      "target": "196805dfae",
+      "input": "pattern_plan"
+    },
+    {
+      "source": "21efb1f996",
+      "output": "detail",
+      "target": "196805dfae",
+      "input": "object"
+    },
+    {
+      "source": "5ce02a0f5f",
+      "output": "value",
+      "target": "196805dfae",
+      "input": "images"
+    },
+    {
+      "source": "f4cb2a79a9",
+      "output": "object",
+      "target": "ac6e91978d",
+      "input": "reference_plan"
+    },
+    {
+      "source": "bc7da88548",
+      "output": "asset_files",
+      "target": "c4d6d9e054",
+      "input": "asset_files"
+    },
+    {
+      "source": "5ce02a0f5f",
+      "output": "value",
+      "target": "76eb36bdff",
+      "input": "images"
+    },
+    {
+      "source": "c4d6d9e054",
+      "output": "exec",
+      "target": "76eb36bdff",
+      "input": "exec"
+    },
+    {
+      "source": "c4d6d9e054",
+      "output": "model",
+      "target": "76eb36bdff",
+      "input": "model"
+    },
+    {
+      "source": "c4d6d9e054",
+      "output": "report",
+      "target": "76eb36bdff",
+      "input": "report"
+    },
+    {
+      "source": "76eb36bdff",
+      "output": "exec",
+      "target": "241ff7dd25",
+      "input": "exec"
+    },
+    {
+      "source": "76eb36bdff",
+      "output": "report",
+      "target": "241ff7dd25",
+      "input": "report"
+    },
+    {
+      "source": "c4d6d9e054",
+      "output": "model",
+      "target": "241ff7dd25",
+      "input": "model"
+    },
+    {
+      "source": "c4d6d9e054",
+      "output": "asset_files",
+      "target": "241ff7dd25",
+      "input": "asset_files"
+    },
+    {
+      "source": "196805dfae",
+      "output": "exec",
+      "target": "85fa07c733",
+      "input": "exec"
+    },
+    {
+      "source": "196805dfae",
+      "output": "asset_source",
+      "target": "85fa07c733",
+      "input": "array"
+    },
+    {
+      "source": "85fa07c733",
+      "output": "exec",
+      "target": "f4cb2a79a9",
+      "input": "exec"
+    },
+    {
+      "source": "85fa07c733",
+      "output": "array_element",
+      "target": "f4cb2a79a9",
+      "input": "file_path"
+    },
+    {
+      "source": "f4cb2a79a9",
+      "output": "images",
+      "target": "ac6e91978d",
+      "input": "images"
+    },
+    {
+      "source": "f4cb2a79a9",
+      "output": "exec",
+      "target": "ac6e91978d",
+      "input": "exec"
+    },
+    {
+      "source": "ac6e91978d",
+      "output": "exec",
+      "target": "bd8d89a238",
+      "input": "exec"
+    },
+    {
+      "source": "ac6e91978d",
+      "output": "model",
+      "target": "bd8d89a238",
+      "input": "model"
+    },
+    {
+      "source": "85fa07c733",
+      "output": "completed",
+      "target": "c4d6d9e054",
+      "input": "exec"
+    },
+    {
+      "source": "85fa07c733",
+      "output": "work_items",
+      "target": "c4d6d9e054",
+      "input": "work_items"
+    },
+    {
+      "source": "196805dfae",
+      "output": "object",
+      "target": "c4d6d9e054",
+      "input": "object"
+    },
+    {
+      "source": "241ff7dd25",
+      "output": "exec",
+      "target": "end",
+      "input": "exec"
+    },
+    {
+      "source": "241ff7dd25",
+      "output": "model",
+      "target": "8e505edf66",
+      "input": "model"
+    }
+  ],
+  "billing_id": "00393a57198c4cdfa629c83f467edc9e",
+  "budget_usd": 2.0,
+  "groups": {
+    "8a1bcba5c5": {
+      "title": "参考图与总体规划",
+      "color": "#688a94",
+      "members": [
+        "b3c21f06b2",
+        "a664725393",
+        "13676ac3b7",
+        "a133b26e7f",
+        "c36b70d69c",
+        "5ce02a0f5f",
+        "d47ee03297",
+        "59ce1363a6",
+        "21efb1f996"
+      ]
+    },
+    "ae24433695": {
+      "title": "二维纸样与缝线",
+      "color": "#688a94",
+      "members": [
+        "bc7da88548"
+      ]
+    },
+    "6693b8e641": {
+      "title": "整衣原生细节建模",
+      "color": "#688a94",
+      "members": [
+        "196805dfae",
+        "85fa07c733",
+        "f4cb2a79a9",
+        "ac6e91978d",
+        "bd8d89a238",
+        "c4d6d9e054"
+      ]
+    },
+    "735103c9ed": {
+      "title": "对照校验与交付",
+      "color": "#688a94",
+      "members": [
+        "76eb36bdff",
+        "241ff7dd25",
+        "8e505edf66"
+      ]
+    }
+  }
+}
