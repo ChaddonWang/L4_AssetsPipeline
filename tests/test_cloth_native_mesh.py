@@ -59,7 +59,10 @@ def test_quad_remesh_and_legacy_triangle_mode_use_local_algorithms(tmp_path, mon
     mesh = read_mesh(result["model"]["path"], native=True)
     assert result["report"]["quads"] > 0
     assert len(inspect(mesh, {"self_intersections": True})["boundary_loops"]) == 2
-    result = run_base_tool("cloth_quads", inputs, {"target_count": 64}, tmp_path / "cloth_quad")
+    logs = []
+    result = run_base_tool("cloth_quads", inputs, {"target_count": 64}, tmp_path / "cloth_quad", log=logs.append)
+    assert "依赖错误" in logs[0] and "本地备用算法" in logs[0]
+    assert result["report"]["backend"] == "local" and result["report"]["warnings"] == [logs[0]]
     assert result["report"]["passed"] and result["report"]["boundary_count"] == 2
 
     legacy = Graph().add("remesh", mode="houdini_uniform")
@@ -67,6 +70,36 @@ def test_quad_remesh_and_legacy_triangle_mode_use_local_algorithms(tmp_path, mon
     result = run_base_tool("remesh", inputs, {"mode": "houdini_uniform", "iterations": 2}, tmp_path / "tri")
     assert "two passes" in result["model"]["algorithm"]
     assert Path(result["model"]["path"]).is_file()
+
+
+def test_houdini_failure_is_not_hidden_by_local_cache(tmp_path, monkeypatch):
+    import sys
+
+    from asset_factory import engine
+
+    source = tmp_path / "cuff.obj"
+    cylinder(source)
+    graph = Graph()
+    imported = graph.add("mesh_import", file=str(source))
+    high = graph.add("mesh_subdivide")
+    graph.connect(imported.id, "model", high.id, "model")
+    output = tmp_path / "runs"
+    monkeypatch.setenv("HOUDINI_HYTHON", str(tmp_path / "missing-hython"))
+    results, _ = engine.Executor(graph, engine.APIConfig(), output).run([high.id])
+    assert results[high.id]["model"]["backend"] == "local"
+
+    monkeypatch.setenv("HOUDINI_HYTHON", sys.executable)
+    run_tool = engine.run_base_tool
+
+    def fail_houdini(kind, *args, **kwargs):
+        if kind == "mesh_subdivide":
+            assert kwargs["backend"]["name"] == "houdini"
+            raise ValueError("Houdini 加工失败")
+        return run_tool(kind, *args, **kwargs)
+
+    monkeypatch.setattr(engine, "run_base_tool", fail_houdini)
+    with pytest.raises(ValueError, match="Houdini 加工失败"):
+        engine.Executor(graph, engine.APIConfig(), output).run([high.id])
 
 
 def test_panel_uv_rechecks_both_faces_of_an_overlap(monkeypatch):

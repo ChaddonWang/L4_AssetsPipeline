@@ -31,7 +31,7 @@ def windows_process_job(pid):
     return job
 
 
-def run_worker(kind, inputs, params, folder, credentials, cancelled, log, *, repair=False):
+def run_worker(kind, inputs, params, folder, credentials, cancelled, log, *, repair=False, hython=None):
     from .providers import Cancelled
     from .nucleus import sdk_environment
 
@@ -41,7 +41,8 @@ def run_worker(kind, inputs, params, folder, credentials, cancelled, log, *, rep
     folder.mkdir(parents=True, exist_ok=True)
     response = folder / "tool_result.json"
     response.unlink(missing_ok=True)
-    request = json.dumps({"kind": kind, "inputs": inputs, "params": params, "credentials": credentials, "repair": repair})
+    request = json.dumps({"kind": kind, "inputs": inputs, "params": params, "credentials": credentials,
+                          "repair": repair, "hython": hython})
     remote = (kind in ("omniPath", "mesh_source_signature") or kind == "mesh_import" and "omni_path" in inputs
               or kind == "deformable_surface_check" and "omni_path" in inputs["asset_source"]
               or kind in ("asset_inventory", "asset_materialize") and params["target_file_path"].startswith("omniverse://")
@@ -113,7 +114,8 @@ if __name__ == "__main__":
     job = json.loads(sys.stdin.buffer.read())
     directory = Path(sys.argv[1])
     try:
-        result = compute_tool(job["kind"], job["inputs"], job["params"], directory, job["credentials"], repair=job.get("repair", False))
+        result = compute_tool(job["kind"], job["inputs"], job["params"], directory, job["credentials"],
+                              repair=job.get("repair", False), hython=job.get("hython"))
     except Exception as exc:
         message = str(exc)
         if job["credentials"]:

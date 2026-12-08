@@ -239,7 +239,7 @@ TOOLS = {
         Field("preserve_boundary", "锁定自由边", True),
         Field("check_intersections", "检查自交并在新增相交面时拒绝结果", True),
     )),
-    "quad_remesh": Tool("Quad Remesh 四边面", "QUAD REMESH", "在保留开放拓扑的基础上简化网格，沿版片与材料方向合并相邻三角面。", ("model",), ("model",), (
+    "quad_remesh": Tool("Quad Remesh 四边面", "QUAD REMESH", "沿版片与材料方向布线，默认使用 Houdini。缺少 Houdini 时使用本地三角面配对。", ("model",), ("model",), (
         Field("target_count", "目标四边面数", 4500, 4, 1000000),
         Field("algorithm", "重拓扑算法", "quad_dominant", choices=("quad_dominant", "preserve_topology")),
         Field("preserve_feature_faces", "保留较小连通部件的三角密度上限（0 关闭）", 0, 0, 1000000),
@@ -248,7 +248,7 @@ TOOLS = {
         Field("adaptive", "曲率自适应", False),
         Field("curvature_weight", "曲率引导权重", .12, 0, 10),
         Field("boundary_weight", "边界引导权重", 1.5, 0, 10),
-        Field("field_smoothing", "旧项目方向场参数（兼容）", 15, 0, 100),
+        Field("field_smoothing", "Houdini 方向场平滑迭代次数", 15, 0, 100),
         Field("grain", "可选材料方向 [x, y, z]，空数组表示关闭", []),
         Field("guide_weight", "材料方向权重", .6, 0, 10),
     )),

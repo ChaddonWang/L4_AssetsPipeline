@@ -35,7 +35,8 @@ Windows 对应 `run.bat` 和 `run.bat cloth --help`。桌面默认加载一个�
 
 ## 本机依赖和 API
 
-- 布料网格加工随应用安装。三角重网格使用 PyMeshLab。生产模板的 Low 保留开口和贴近开口的布层面流，在版片内部做全局三角面配对，并优先采用通过几何检查的高四边面占比结果。UV 按指定缝展开并打包，High 使用 Catmull–Clark 与双线性面角 UV。四边面目标数为近似值，复杂部位可保留三角面。运行这些步骤无需 Houdini 或 Blender。
+- 布料生产默认使用 Houdini 22 的 `hython` 完成均匀三角重网格、Low 四边面布线、UV 展开与打包以及 High 细分。可用 `HOUDINI_HYTHON` 指定可执行文件。缺少可执行的 `hython` 时，桌面执行日志或命令行标准错误会先显示依赖错误，随后自动使用本地备用算法。Houdini 启动、许可或加工失败时会保留失败信息。
+- 本地备用使用 PyMeshLab 进行三角重网格。Low 保留开口附近的布层面流，在版片内部做全局三角面配对。UV 仍按指定缝展开并打包，High 仍使用 Catmull–Clark 与双线性面角 UV。两条路径都执行开口、网格与 UV 验收。四边面目标数为近似值，复杂部位可保留三角面。
 - 布料原料 FBX 由随应用安装的 Assimp 导入，保留层级变换和面角 UV，网格以三角面表示。分组 FBX 交接和导出使用 Autodesk FBX SDK 和 C++ 编译器。通过 `FBX_SDK_ROOT` 指定 SDK 安装位置。
 - 完整 USD 交付使用 Isaac Sim 6.2 生成预览。通过 `ISAACSIM_PYTHON` 指定其 `python.sh` 或 `python.bat`。
 - Nucleus 使用与 Python 匹配的 NVIDIA OmniClient。必要时设置 `OMNI_CLIENT_PATH`。命令行使用 OmniClient 默认登录会话，桌面也可以为当前会话登录。

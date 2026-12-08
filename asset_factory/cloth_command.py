@@ -19,6 +19,7 @@ from .cloth_source import local_raw, select_raw
 from .credentials import keyring
 from .delivery_write import destination_path
 from .engine import Executor, validate
+from .houdini_tools import select_backend
 from .normalization import MESH_SUFFIXES
 from .normalization_pipeline import normalization_pipeline
 from .nucleus import authority, remote_file
@@ -158,6 +159,10 @@ def run(args, config, cancelled):
     needs_intake = not (surface or raw_file)
     if not raw_file and args.relative_file:
         raise ValueError("--relative-file 仅用于 3d_raw，其他输入请直接提供模型文件路径")
+    def log(line):
+        print(config.redact(line), file=sys.stderr, flush=True)
+
+    backend = None if surface else select_backend("cloth_quads", {}, log)
     intake_source = normalization_source(source, credentials, cancelled) if needs_intake else None
 
     graph = surface_asset_template() if surface else cloth_template()
@@ -182,6 +187,8 @@ def run(args, config, cancelled):
                   "destination": output, "entry_pattern": "<资产根>/simready_usd/<资产名>.usda"}
         if surface:
             result["asset_id"] = check_surface_source(source, credentials, cancelled)
+        elif backend:
+            result["geometry_backend"] = backend["name"]
         if intake_source:
             result["model"] = intake_source
         return result
@@ -191,8 +198,7 @@ def run(args, config, cancelled):
     print(f"任务目录 · {job}", file=sys.stderr, flush=True)
 
     def execute(pipeline, folder, targets=None):
-        executor = Executor(pipeline, config, job / folder, demo=False, cancelled=cancelled,
-                            log=lambda line: print(config.redact(line), file=sys.stderr, flush=True))
+        executor = Executor(pipeline, config, job / folder, demo=False, cancelled=cancelled, log=log)
         return executor.run(targets)
 
     if needs_intake:

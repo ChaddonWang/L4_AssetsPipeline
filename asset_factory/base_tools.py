@@ -4,6 +4,7 @@ import threading
 from urllib.parse import unquote, urlsplit
 
 from .base_specs import BASE_TOOLS, CLOTH_EXPORT_FORMATS, GEOMETRY_TOOLS, OPTIONAL_INPUTS, TOOLS, migrate_mesh_parameters
+from .houdini_tools import record_backend, select_backend
 from .nucleus import authority, normalize_uri, remote_file
 
 
@@ -71,7 +72,8 @@ def describe_base_tools():
     return library
 
 
-def run_base_tool(kind, inputs, parameters, folder, *, cancelled=None, log=None, nucleus_credentials=None, repair=False):
+def run_base_tool(kind, inputs, parameters, folder, *, cancelled=None, log=None, nucleus_credentials=None,
+                  repair=False, backend=None):
     """MCP execution contract.
 
     Call with the stable node kind, an input-port mapping, JSON parameters and a
@@ -94,14 +96,14 @@ def run_base_tool(kind, inputs, parameters, folder, *, cancelled=None, log=None,
     if unknown := parameters.keys() - SPECS[kind].defaults.keys():
         raise ValueError(f"未知参数: {', '.join(sorted(unknown))}")
     cancel = cancelled if cancelled is not None else threading.Event()
-    if log is None:
-        log = lambda message: None
     if kind in GEOMETRY_TOOLS:
         if inputs.keys() != {"model"}:
             raise ValueError(f"{kind}: 需要一个 model 输入")
         p = {**SPECS[kind].defaults, **parameters}
-        return {"model": process_geometry(kind, inputs["model"], p, folder, cancel, log)}
+        backend_options = {"backend": backend} if backend else {}
+        return {"model": process_geometry(kind, inputs["model"], p, folder, cancel, log, **backend_options)}
     p = validate_tool(kind, inputs, parameters)
+    backend = backend or select_backend(kind, p, log)
     if kind == "mesh_import" and "asset_source" in inputs:
         inputs = inputs["asset_source"]
         if not isinstance(inputs, dict) or inputs.keys() not in ({"file_path"}, {"omni_path"}):
@@ -127,7 +129,11 @@ def run_base_tool(kind, inputs, parameters, folder, *, cancelled=None, log=None,
             credentials = nucleus_credentials.get(authority(inputs["omni_path"]["uri"]))
         elif kind == "deformable_surface_check" and "omni_path" in source:
             credentials = nucleus_credentials.get(authority(source["omni_path"]["uri"]))
-    return run_worker(kind, inputs, p, folder, credentials, cancel, log, **({"repair": True} if repair else {}))
+    worker_options = {"repair": True} if repair else {}
+    if backend and "hython" in backend:
+        worker_options["hython"] = backend["hython"]
+    result = run_worker(kind, inputs, p, folder, credentials, cancel, log or (lambda _: None), **worker_options)
+    return record_backend(result, backend)
 
 
 def mesh_source_uri(location, p, credentials):
@@ -210,7 +216,7 @@ def import_mesh(inputs, p, folder, credentials):
             **({"asset_id": asset_id, "meters_per_unit": .01, "up_axis": "Y"} if p["raw_asset"] else {})}
 
 
-def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
+def compute_tool(kind, inputs, p, folder, credentials, *, repair=False, hython=None):
     if kind.startswith("garment_"):
         from .garment_raw import run_garment
         return run_garment(kind, inputs, p, folder)
@@ -282,7 +288,7 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
 
     if kind in {"cloth_sites","cloth_binding","cloth_attachment","cloth_regions","cloth_select","cloth_basis","cloth_quads","cloth_returns","cloth_panel_uv","cloth_align"}:
         from .cloth_stages import construct
-        return construct(kind, inputs, p, folder)
+        return construct(kind, inputs, p, folder, hython=hython)
 
     passthrough = (
         kind == "mesh_extract" and p["keep_all_if_empty"] and not (p["faces"] or p["component_seeds"])
@@ -307,6 +313,11 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
         from .cloth_repair import preflight_seams
         return {"report": preflight_seams(mesh, p)}
     report = None
+    warnings = []
+    if kind == "houdini_uniform_remesh":
+        from .geometry import houdini_remesh
+
+        return {"model": houdini_remesh(mesh, model, p, folder, hython)}
     if kind == "mesh_inspect":
         report = cloth_ops.inspect(mesh, p)
         report["coordinates"] = {key: model[key] for key in ("meters_per_unit", "up_axis") if key in model}
@@ -369,15 +380,32 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
     elif kind == "quad_remesh":
         from .cloth_repair import quad_remesh
 
-        mesh, report = quad_remesh(mesh, p)
+        if hython:
+            from .houdini_tools import cook_mesh
+
+            mesh, warnings = cook_mesh(kind, mesh, p, folder / "houdini", hython)
+            quads = sum(len(face.points) == 4 for face in mesh.faces)
+            report = {"quads": quads, "quad_fraction": quads / len(mesh.faces)}
+        else:
+            mesh, report = quad_remesh(mesh, p)
     elif kind == "uv_layout":
-        from .cloth_uv import layout
+        if hython:
+            from .houdini_tools import uv_layout
 
-        report = layout(mesh, p)
+            report = uv_layout(mesh, p, folder / "houdini", hython)
+        else:
+            from .cloth_uv import layout
+
+            report = layout(mesh, p)
     elif kind == "mesh_subdivide":
-        from .cloth_subdivision import subdivide
+        if hython:
+            from .houdini_tools import cook_mesh
 
-        mesh = subdivide(mesh, p["iterations"], p["shape_smoothing"])
+            mesh, warnings = cook_mesh(kind, mesh, p, folder / "houdini", hython)
+        else:
+            from .cloth_subdivision import subdivide
+
+            mesh = subdivide(mesh, p["iterations"], p["shape_smoothing"])
     elif kind == "mesh_contact_repair":
         from .cloth_repair import repair_contacts
         report = repair_contacts(mesh, p)
@@ -403,7 +431,7 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
         write_mesh(path, mesh, preserve_records=kind in POSITION_ONLY)
         result["model"] = {"path": str(path), "source_path": model["path"], "operation": kind,
                            "vertex_count": len(mesh.points), "polygon_count": len(mesh.faces),
-                           "parameters": p, "demo": model.get("demo", False), "warnings": [],
+                           "parameters": p, "demo": model.get("demo", False), "warnings": warnings,
                            **{key: model[key] for key in ("asset_id", "meters_per_unit", "up_axis") if key in model}}
     if report is not None:
         result["report"] = report

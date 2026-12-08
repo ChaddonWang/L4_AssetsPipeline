@@ -5,9 +5,9 @@ from copy import deepcopy
 
 import numpy as np
 
-from .cloth_mesh import edges, normal, triangles, unit, updated_normals
-from .cloth_ops import fold, intersections, orient
-from .cloth_regions import openings
+from .cloth_mesh import edges, new_face, normal, triangles, unit, updated_normals
+from .cloth_ops import extract, fold, intersections, orient
+from .cloth_regions import openings, regions
 
 
 def outward(mesh, sheet_front=None):
@@ -61,6 +61,82 @@ def outward(mesh, sheet_front=None):
         )
     updated_normals(mesh)
     return {"outside_rays": reports, **openings(mesh)[1]}
+
+
+def clean_quads(mesh, source, sheet_front=None):
+    """Merge collapsed topology edges; retain all genuine garment openings."""
+    used = edges(mesh)
+    lengths = np.array([np.linalg.norm(mesh.points[a] - mesh.points[b]) for a, b in used])
+    limit = float(np.median(lengths))
+    parent = np.arange(len(mesh.points))
+    for (a, b), length in zip(used, lengths):
+        if length < limit * 0.0001 or (len(used[a, b]) == 1 and length < limit * 0.12):
+            parent[b] = a
+    for _ in range(12):
+        parent = parent[parent]
+    clean = []
+    for face in mesh.faces:
+        ring = [int(parent[i]) for i in face.points]
+        ring = [v for j, v in enumerate(ring) if v != ring[j - 1]]
+        if len(ring) >= 3 and len(set(ring)) == len(ring):
+            clean.append(new_face(ring, face.labels))
+    mesh.faces = clean
+    # Two polygons sharing two consecutive sides form a valence-two lens.
+    faces_at = defaultdict(list)
+    for i, f in enumerate(mesh.faces):
+        for v in f.points:
+            faces_at[v].append(i)
+    removed = set()
+    for pair in faces_at.values():
+        if len(pair) != 2 or removed.intersection(pair):
+            continue
+        a, b = pair
+        sides = defaultdict(list)
+        for i in pair:
+            ring = mesh.faces[i].points
+            for x, y in zip(ring, ring[1:] + ring[:1]):
+                sides[tuple(sorted((x, y)))].append((x, y))
+        if sum(len(h) == 2 for h in sides.values()) != 2:
+            continue
+        nxt = dict(h[0] for h in sides.values() if len(h) == 1)
+        if len(nxt) < 3 or len(nxt) > 4:
+            continue
+        ring = [next(iter(nxt))]
+        while nxt.get(ring[-1]) not in (*ring, None):
+            ring.append(nxt[ring[-1]])
+        if len(ring) == len(nxt) and nxt.get(ring[-1]) == ring[0]:
+            mesh.faces[a] = new_face(ring, mesh.faces[a].labels)
+            removed.add(b)
+    extract(mesh, {"faces": [i for i in range(len(mesh.faces)) if i not in removed], "component_seeds": []})
+    # Recover source chart identity after the Houdini field solver remeshes.
+    from scipy.spatial import cKDTree
+
+    tri, owners = triangles(source)
+    lookup = cKDTree(source.points[tri].mean(1))
+    face_ids = owners[lookup.query([mesh.points[list(f.points)].mean(0) for f in mesh.faces])[1]]
+    labels = regions(source)
+    for f, i in zip(mesh.faces, face_ids):
+        obj, _, material, s = source.faces[i].labels
+        f.labels = (obj, f"source_chart_{labels[i]}", material, s)
+    from .cloth_repair import repair_contacts
+
+    _, valid = triangles(mesh, strict=False)
+    invalid = sorted(set(range(len(mesh.faces))) - set(valid.tolist()))
+    for i in invalid:
+        face = mesh.faces[i]
+        if len(face.points) != 4:
+            raise ValueError("无效多边形需要重新布线")
+        a, b, c, d = face.points
+        choices = [((a, b, c), (a, c, d)), ((a, b, d), (b, c, d))]
+
+        def alignment(pair):
+            return np.dot(*[unit(normal(mesh.points[list(t)])) for t in pair])
+
+        first, second = max(choices, key=alignment)
+        mesh.faces[i] = new_face(first, face.labels)
+        mesh.faces.append(new_face(second, face.labels))
+    contacts = repair_contacts(mesh, {"iterations": 14, "max_displacement": limit * 0.8})
+    return {**outward(mesh, sheet_front), "contact_history": contacts["history"]}
 
 
 class ClothReturnFailure(ValueError):

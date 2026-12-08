@@ -77,7 +77,8 @@ def material_cuts(mesh, source, returns, fallback_groups=()):
     return cuts, paths
 
 
-def _unwrap_body(mesh, source, params):
+def _unwrap_body(mesh, source, params, apply_layout=None):
+    apply_layout = apply_layout or layout
     cuts, paths = material_cuts(mesh, source, {"boundaries": []})
     geometry_paths = {}
     history = []
@@ -89,7 +90,7 @@ def _unwrap_body(mesh, source, params):
             "method": params["method"],
             "padding": params["padding"],
         }
-        layout(mesh, chosen)
+        apply_layout(mesh, chosen)
         result = mesh
         report = inspect_uv(result, {"area_tolerance": 1e-10})
         history.append({k: len(v) for k, v in report.items() if isinstance(v, list) and v})
@@ -123,7 +124,7 @@ def _unwrap_body(mesh, source, params):
     raise ValueError(f"版片 UV 仍有局部翻转或重叠 {history}")
 
 
-def unwrap(mesh, source, returns, params):
+def unwrap(mesh, source, returns, params, *, folder=None, hython=None):
     """Unwrap material panels, parameterize each returned strip by cloth distance,
     then pack them together without changing the final Low point or polygon IDs."""
     import math
@@ -132,7 +133,20 @@ def unwrap(mesh, source, returns, params):
 
     count = returns["base_faces"]
     body = Mesh(mesh.points, mesh.faces[:count], [], [])
-    body, report = _unwrap_body(body, source, params)
+    warnings = []
+    apply_layout = layout
+    if hython:
+        from itertools import count as count_attempts
+
+        from .houdini_tools import uv_layout
+
+        attempts = count_attempts(1)
+
+        def apply_layout(part, options):
+            report = uv_layout(part, options, folder / f"uv_{next(attempts)}", hython)
+            warnings.extend(report["warnings"])
+
+    body, report = _unwrap_body(body, source, params, apply_layout)
     mesh.uv = list(body.uv)
     for face, original in zip(mesh.faces, body.faces):
         face.uv = original.uv
@@ -178,10 +192,10 @@ def unwrap(mesh, source, returns, params):
                 face_id += 1
         shift += us[-1] * density + 1.0
     parameters = {**TOOLS["uv_layout"].defaults, "mode": "pack", "padding": params["padding"]}
-    layout(mesh, parameters)
+    apply_layout(mesh, parameters)
     enlarged = enlarge_small_islands(mesh, 8e-10)
     if enlarged["enlarged_islands"]:
-        layout(mesh, parameters)
+        apply_layout(mesh, parameters)
     result = mesh
     validation = inspect_uv(result, {"area_tolerance": 1e-10})
     if not validation["passed"]:
@@ -220,6 +234,7 @@ def unwrap(mesh, source, returns, params):
         repaired.append(i)
     return result, {
         **report,
+        "warnings": warnings,
         "triangulated_uv_poles": repaired,
         "island_count": validation["island_count"],
         "strip_uv": "cumulative arc length / material return distance",

@@ -31,7 +31,7 @@ def quality(mesh):
     }
 
 
-def quadrangulate(mesh, p):
+def quadrangulate(mesh, p, *, folder=None, hython=None, sheet_front=None):
     from .base_specs import TOOLS
     from .cloth_repair import quad_remesh
 
@@ -39,17 +39,32 @@ def quadrangulate(mesh, p):
     source = inspect(mesh, {"self_intersections": False})
     expected_openings = len(source["boundary_loops"])
     expected_components = len(source["components"])
-    attempts = ([(1.1, True), (1.0, False), (None, True)] if p["adaptive"]
-                else [(1.0, False), (1.1, False), (None, False)])
+    if hython:
+        from .cloth_visual import clean_quads
+        from .houdini_tools import cook_mesh
+
+        attempts = [(None, adaptive, False, factor) for factor, adaptive in
+                    dict.fromkeys(((1., p["adaptive"]), (1., False), (1.08, False), (.92, False)))]
+    else:
+        densities = ([(1.1, True), (1.0, False), (None, True)] if p["adaptive"]
+                     else [(1.0, False), (1.1, False), (None, False)])
+        attempts = [(density, adaptive, extended, 1.) for density, adaptive in densities for extended in (False, True)]
     best = None
-    for density, adaptive, extended in ((d, a, e) for d, a in attempts for e in (False, True)):
+    for density, adaptive, extended, factor in attempts:
         parameters = {
             **TOOLS["quad_remesh"].defaults,
             **p,
             "adaptive": adaptive,
+            "target_count": round(p["target_count"] * factor),
         }
         try:
-            candidate, outcome = quad_remesh(mesh, parameters, source_grain=True, density=density, extended=extended)
+            if hython:
+                work = folder / f"quad_{len(trials) + 1}"
+                candidate, warnings = cook_mesh("quad_remesh", mesh, {**parameters, "source_grain": True}, work, hython)
+                outcome = {**clean_quads(candidate, mesh, sheet_front), "algorithm": "Houdini Quad Remesh",
+                           "warnings": warnings}
+            else:
+                candidate, outcome = quad_remesh(mesh, parameters, source_grain=True, density=density, extended=extended)
             metrics = quality(candidate)
             trials.append(
                 {"target_count": parameters["target_count"], "adaptive": adaptive, "density": density,
@@ -59,7 +74,7 @@ def quadrangulate(mesh, p):
                     and metrics["components"] == expected_components):
                 if best is None or metrics["quad_fraction"] > best[2]["quad_fraction"]:
                     best = candidate, outcome, metrics
-                if metrics["quad_fraction"] >= .90:
+                if hython or metrics["quad_fraction"] >= .90:
                     break
         except ValueError as exc:
             trials.append(
@@ -72,7 +87,7 @@ def quadrangulate(mesh, p):
     raise ValueError(f"四边面候选未通过 {trials}")
 
 
-def construct(kind, inputs, p, folder):
+def construct(kind, inputs, p, folder, *, hython=None):
     model = inputs["model"]
     mesh = read_mesh(model["path"])
     ref = read_mesh(inputs["reference"]["path"]) if "reference" in inputs else None
@@ -125,13 +140,13 @@ def construct(kind, inputs, p, folder):
                                    "repair_metrics": {**{k: metrics.get(k, 0) for k in ISSUES},
                                                       "opening_count_error": abs(metrics["boundary_count"] - p["opening_count"])}}}
         elif kind == "cloth_quads":
-            mesh, report = quadrangulate(mesh, p)
+            mesh, report = quadrangulate(mesh, p, folder=folder, hython=hython, sheet_front=model.get("sheet_front"))
         elif kind == "cloth_returns":
             report = make_returns(mesh, p["decisions"])
         elif kind == "cloth_panel_uv":
             from .cloth_panel_uv import unwrap
 
-            mesh, report = unwrap(mesh, ref, inputs["selection"], p)
+            mesh, report = unwrap(mesh, ref, inputs["selection"], p, folder=folder, hython=hython)
         elif kind == "cloth_align":
             from scipy.optimize import linear_sum_assignment
             from scipy.spatial.distance import cdist

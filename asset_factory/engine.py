@@ -20,6 +20,7 @@ from .geometry import KINDS as GEOMETRY_KINDS, validate_params, process_geometry
 from .base_specs import TOOLS
 from .billing import BudgetExceeded, RunBudget, billing_path_id
 from .base_tools import run_base_tool, validate_tool
+from .houdini_tools import select_backend
 from .normalization import AI_KINDS, read_rules, run_normalization
 from .ai_cap import run_capped, settings as cap_settings
 from .result_cache import ResultCache, cache_root, planning_root, project_frozen_inputs
@@ -1045,7 +1046,9 @@ class Executor:
             return result
 
         kind = node.kind
-        compute = lambda: self._execute_node(node, inputs, results, folder)
+        backend = select_backend(kind, node.params, self.log)
+        backend_options = {"backend": backend} if backend else {}
+        compute = lambda: self._execute_node(node, inputs, results, folder, **backend_options)
         if kind == "asset_normalize" and not self.demo:
             result = run_normalization(node.params, inputs, folder, self.providers, self.cancelled, self.log, cached=cached)
         elif kind == "mesh_import":
@@ -1061,6 +1064,8 @@ class Executor:
             if kind == "ai_validate":
                 names = {key: self.graph.nodes[nid].name for key, nid in node.params["recovery_points"].items()}
                 evidence = {**inputs, "recovery_names": names}
+            if backend:
+                evidence = {"inputs": evidence, "geometry_backend": backend}
             result = cached(evidence, compute)
         else:
             result = compute()
@@ -1090,7 +1095,7 @@ class Executor:
             path, _ = local_raw(path, params["relative_file"])
         return {"file": str(path)} if path.suffix.lower() in (".obj", ".fbx") else None
 
-    def _execute_node(self, node, inputs, results, folder):
+    def _execute_node(self, node, inputs, results, folder, *, backend=None):
         p = node.params
         kind = node.kind
         if kind in ("begin", "end", "foreach", "exec_gate", "global_variables"):
@@ -1203,14 +1208,15 @@ class Executor:
             if p.get("source_mode", "node") == "file":
                 return {"model": {"path": str(Path(p["file"]).resolve()), "provider": "Local file", "demo": False}}
             return {"model": results[p["source_node"]]["model"]}
+        backend_options = {"backend": backend} if backend else {}
         if kind in GEOMETRY_KINDS:
-            return {"model": process_geometry(kind, inputs["model"], p, folder, self.cancelled, self.log)}
+            return {"model": process_geometry(kind, inputs["model"], p, folder, self.cancelled, self.log, **backend_options)}
         if kind in TOOLS:
             repair = kind == "mesh_collar_flow" and PREVIOUS_VALIDATION in inputs
             if repair:
                 inputs = {key: value for key, value in inputs.items() if key != PREVIOUS_VALIDATION}
             return run_base_tool(kind, inputs, p, folder, cancelled=self.cancelled, log=self.log,
-                                 nucleus_credentials=self.config.nucleus, repair=repair)
+                                 nucleus_credentials=self.config.nucleus, repair=repair, **backend_options)
         if kind == "omniLibPreview":
             location = inputs.get("omni_path")
             return {"preview_uri": location["uri"]} if location else {}

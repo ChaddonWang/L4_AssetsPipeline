@@ -68,12 +68,23 @@ def validate_params(kind, p):
         number("refine_edge_percent", .01, 100)
 
 
-def process_geometry(kind, model, params, folder, cancelled, log):
+def process_geometry(kind, model, params, folder, cancelled, log, *, backend=None):
     """A separate process also allows Stop to interrupt TetGen/CoACD C++ code."""
     from .providers import Cancelled
+    from .houdini_tools import record_backend, select_backend
+
+    params = migrate_mesh_parameters(kind, params)
     validate_params(kind, params)
     if cancelled.is_set():
         raise Cancelled("几何处理已停止")
+    backend = backend or select_backend(kind, params, log)
+    log = log or (lambda _: None)
+    if backend and backend["name"] == "houdini":
+        from .tool_worker import run_worker
+
+        result = run_worker("houdini_uniform_remesh", {"model": model}, params, folder, None, cancelled, log,
+                            hython=backend["hython"])
+        return record_backend(result, backend)["model"]
     folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     request = folder / "geometry_job.json"
@@ -112,7 +123,34 @@ def process_geometry(kind, model, params, folder, cancelled, log):
     log(f"✓ {kind} · {result['vertex_count']:,} 顶点 · {result['face_count']:,} 三角面"
         + (f" · {result['tet_count']:,} 四面体" if "tet_count" in result else "")
         + (f" · {result['part_count']} 凸包" if "part_count" in result else ""))
-    return result
+    return record_backend({"model": result}, backend)["model"]
+
+
+def houdini_remesh(mesh, model, params, folder, executable):
+    import numpy as np
+
+    from .cloth_mesh import triangles, write_mesh
+    from .houdini_tools import cook_mesh
+
+    edge = float(params["target_size"])
+    if params["size_mode"] == "relative":
+        edge *= float(np.linalg.norm(np.ptp(mesh.points, axis=0)))
+    if edge <= 0:
+        raise ValueError("输入模型尺寸为零")
+    faces, _ = triangles(mesh)
+    a, b, c = mesh.points[faces].transpose(1, 0, 2)
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
+    if area / (math.sqrt(3) / 4 * edge ** 2) > 2_000_000:
+        raise ValueError("目标边长过小，预计超过 200 万面")
+    result, warnings = cook_mesh("houdini_uniform_remesh", mesh, {**params, "edge": edge}, folder / "houdini", executable)
+    if any(len(face.points) != 3 for face in result.faces):
+        raise ValueError("Houdini Remesh 须输出三角网格")
+    path = folder / "mesh.obj"
+    write_mesh(path, result)
+    return {**model, "path": str(path), "source_path": model["path"], "operation": "remesh",
+            "input_face_count": len(mesh.faces), "face_count": len(result.faces), "polygon_count": len(result.faces),
+            "vertex_count": len(result.points), "parameters": params, "attributes": "geometry_only",
+            "target_edge_length": edge, "algorithm": "Houdini Remesh", "warnings": warnings}
 
 
 def boundary_faces(tets):
