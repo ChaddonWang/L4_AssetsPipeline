@@ -3,8 +3,7 @@ from pathlib import Path, PurePosixPath
 import threading
 from urllib.parse import unquote, urlsplit
 
-from .base_specs import BASE_TOOLS, CLOTH_EXPORT_FORMATS, GEOMETRY_TOOLS, OPTIONAL_INPUTS, TOOLS
-from .houdini_tools import HOUDINI_TOOLS, hython_path
+from .base_specs import BASE_TOOLS, CLOTH_EXPORT_FORMATS, GEOMETRY_TOOLS, OPTIONAL_INPUTS, TOOLS, migrate_mesh_parameters
 from .nucleus import authority, normalize_uri, remote_file
 
 
@@ -21,7 +20,7 @@ def validate_tool(kind, inputs, parameters):
         raise ValueError(f"{tool.title}: 缺少 {', '.join(sorted(missing))} 输入")
     if unknown := inputs.keys() - set(tool.inputs):
         raise ValueError(f"{tool.title}: 不支持的输入 {', '.join(sorted(unknown))}")
-    p = tool.parameters(parameters)
+    p = tool.parameters(migrate_mesh_parameters(kind, parameters))
     if kind == "omniPath":
         p["uri"] = normalize_uri(p["uri"])
     if kind == "write":
@@ -44,11 +43,7 @@ def validate_tool(kind, inputs, parameters):
             raw = source
         if raw.suffix.lower() not in MESH_FORMATS or not raw.is_file():
             raise ValueError("导入网格需要存在的 OBJ / FBX / USD 文件，或连接文件来源")
-        if raw.suffix.lower() == ".fbx":
-            hython_path()
         p["file"] = str(source.resolve())
-    if kind in HOUDINI_TOOLS and not (kind == "quad_remesh" and p["algorithm"] == "preserve_topology"):
-        hython_path()
     if kind == "cloth_export":
         if ("bind_sim" in inputs) != ("bind_high" in inputs):
             raise ValueError("导出的 bind sim 与 bind high 需要成对连接")
@@ -144,7 +139,6 @@ def mesh_source_uri(location, p, credentials):
 
 def import_mesh(inputs, p, folder, credentials):
     from .cloth_mesh import read_mesh
-    from .houdini_tools import cook
     from .nucleus import download
 
     uri, warnings, asset_id = None, [], None
@@ -171,9 +165,7 @@ def import_mesh(inputs, p, folder, credentials):
         uri, asset_id = mesh_source_uri(inputs["omni_path"], p, credentials)
         suffix = PurePosixPath(unquote(urlsplit(uri).path)).suffix.lower()
         if suffix not in MESH_FORMATS:
-            raise ValueError("Nucleus 模型须为 OBJ / FBX")
-        if suffix == ".fbx":
-            hython_path()
+            raise ValueError("Nucleus 模型须为 OBJ / FBX / USD")
         source = folder / ("source" + suffix)
         download(uri, source, credentials)
     else:
@@ -185,7 +177,12 @@ def import_mesh(inputs, p, folder, credentials):
         raise ValueError("后续网格导入支持 OBJ / FBX / USD")
     path = source
     if source.suffix.lower() == ".fbx":
-        path, warnings = cook("mesh_import", source, p, folder)
+        from .cloth_fbx_input import import_fbx
+        from .cloth_mesh import write_mesh
+
+        path = folder / "mesh.obj"
+        write_mesh(path, import_fbx(source))
+        warnings.append("FBX 通过 Assimp 导入，面以三角形表示。")
     elif source.suffix.lower() in (".usd", ".usda", ".usdc"):
         from .raw_usd import to_obj
         path = folder / "mesh.obj"
@@ -214,33 +211,6 @@ def import_mesh(inputs, p, folder, credentials):
 
 
 def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
-    if kind == "houdini_uniform_remesh":
-        import numpy as np
-        from .cloth_mesh import read_mesh, triangles
-        from .houdini_tools import cook
-
-        source = inputs["model"]
-        source_path = Path(source["path"])
-        mesh = read_mesh(source_path)
-        edge = float(p["target_size"])
-        if p["size_mode"] == "relative":
-            edge *= float(np.linalg.norm(np.ptp(mesh.points, axis=0)))
-        if edge <= 0:
-            raise ValueError("输入模型尺寸为零")
-        faces, _ = triangles(mesh)
-        a, b, c = mesh.points[faces].transpose(1, 0, 2)
-        area = np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
-        if area / (np.sqrt(3) / 4 * edge ** 2) > 2_000_000:
-            raise ValueError("目标边长过小，预计超过 200 万面")
-        path, warnings = cook(kind, source_path, {**p, "edge": edge}, folder)
-        mesh = read_mesh(path, native=True)
-        if any(len(face.points) != 3 for face in mesh.faces):
-            raise ValueError("Houdini Remesh 须输出三角网格")
-        return {"model": {**source, "path": str(path), "source_path": source["path"],
-                          "algorithm": "Houdini Remesh 2.0 (Uniform)", "warnings": warnings,
-                          "target_edge_length": edge,
-                          "vertex_count": len(mesh.points), "face_count": len(mesh.faces),
-                          "polygon_count": len(mesh.faces)}}
     if kind.startswith("garment_"):
         from .garment_raw import run_garment
         return run_garment(kind, inputs, p, folder)
@@ -325,7 +295,6 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
 
     from . import cloth_ops
     from .cloth_mesh import read_mesh, write_mesh
-    from .houdini_tools import cook
 
     native = kind in {"topology_compare", "pose_separate", "uv_layout", "uv_inspect", "uv_transfer", "mesh_midpoint", "mesh_subdivide", "mesh_collar_flow"}
     model = inputs["model"]
@@ -397,9 +366,18 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
         report = cloth_ops.project(mesh, reference, p)
     elif kind == "mesh_relax":
         report = cloth_ops.relax(mesh, p)
-    elif kind == "quad_remesh" and p["algorithm"] == "preserve_topology":
-        from .cloth_repair import pair_quads
-        mesh, report = pair_quads(mesh, p["target_count"], p["preserve_feature_faces"])
+    elif kind == "quad_remesh":
+        from .cloth_repair import quad_remesh
+
+        mesh, report = quad_remesh(mesh, p)
+    elif kind == "uv_layout":
+        from .cloth_uv import layout
+
+        report = layout(mesh, p)
+    elif kind == "mesh_subdivide":
+        from .cloth_subdivision import subdivide
+
+        mesh = subdivide(mesh, p["iterations"], p["shape_smoothing"])
     elif kind == "mesh_contact_repair":
         from .cloth_repair import repair_contacts
         report = repair_contacts(mesh, p)
@@ -421,40 +399,11 @@ def compute_tool(kind, inputs, p, folder, credentials, *, repair=False):
 
     result = {"model": model}
     if kind not in PASSTHROUGH and (kind != "mesh_project" or p["apply"]):
-        warnings = []
-        if kind in HOUDINI_TOOLS and not (kind == "quad_remesh" and p["algorithm"] == "preserve_topology"):
-            # The quad operation is also available after existing triangle tools (PLY).
-            source = Path(model["path"])
-            if source.suffix.lower() != ".obj":
-                source = folder / "input.obj"
-                write_mesh(source, mesh)
-            native_params = p
-            if kind == "uv_layout" and p["mode"] == "unwrap" and p["use_source_charts"]:
-                from .cloth_repair import chart_seams
-                seams = sorted({tuple(sorted(edge)) for edge in (*p["seam_edges"], *chart_seams(mesh))})
-                native_params = {**p, "seam_edges": seams}
-            path, warnings = cook(kind, source, native_params, folder)
-            mesh = read_mesh(path, native=True)
-            if kind == "uv_layout":
-                report = {"enlarged_islands": []}
-                if p["min_child_uv_area"]:
-                    from .uv_packing import enlarge_small_islands
-
-                    report = enlarge_small_islands(mesh, p["min_child_uv_area"])
-                    if report["enlarged_islands"]:
-                        expanded = folder / "uv_enlarged.obj"
-                        write_mesh(expanded, mesh)
-                        packing = folder / "uv_repack"
-                        packing.mkdir()
-                        path, extra = cook(kind, expanded, {**native_params, "mode": "pack"}, packing)
-                        warnings.extend(extra)
-                        mesh = read_mesh(path, native=True)
-        else:
-            path = folder / "mesh.obj"
-            write_mesh(path, mesh, preserve_records=kind in POSITION_ONLY)
+        path = folder / "mesh.obj"
+        write_mesh(path, mesh, preserve_records=kind in POSITION_ONLY)
         result["model"] = {"path": str(path), "source_path": model["path"], "operation": kind,
                            "vertex_count": len(mesh.points), "polygon_count": len(mesh.faces),
-                           "parameters": p, "demo": model.get("demo", False), "warnings": warnings,
+                           "parameters": p, "demo": model.get("demo", False), "warnings": [],
                            **{key: model[key] for key in ("asset_id", "meters_per_unit", "up_axis") if key in model}}
     if report is not None:
         result["report"] = report

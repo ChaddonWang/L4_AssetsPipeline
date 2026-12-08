@@ -8,15 +8,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from .houdini_tools import hython_path
-
 GROUPS = {"high": "group_viusalMesh", "sim": "group_simMesh", "low": "group_low",
           "bind_sim": "group_bindMesh", "bind_high": "group_bindMesh"}
 
 
 def sdk_paths():
+    configured = os.environ.get("FBX_SDK_ROOT")
     if sys.platform == "win32":
-        configured = os.environ.get("FBX_SDK_ROOT")
         program_files = Path(os.environ.get("ProgramFiles") or r"C:\Program Files")
         installs = [Path(configured).expanduser()] if configured else sorted(
             (program_files / "Autodesk/FBX").glob("FBX SDK*"), reverse=True)
@@ -32,14 +30,21 @@ def sdk_paths():
                         raise ValueError("分组 FBX 导出需要 MSVC，请从 x64 Native Tools Command Prompt 启动 run.bat")
                     return compiler, include.resolve(), library.resolve()
         raise ValueError("分组 FBX 导出需要 Autodesk FBX SDK 的 x64 Release 库，请设置 FBX_SDK_ROOT 指向安装目录")
-    root = hython_path().parent.parent
-    headers, libraries = root / "toolkit/include/fbx", root / "dsolib"
-    if not (headers / "fbxsdk.h").is_file() or not (libraries / "libfbxsdk.so").is_file():
-        raise ValueError("分组 FBX 导出需要 Houdini 安装中的 Autodesk FBX SDK")
-    compiler = shutil.which("c++")
-    if not compiler:
-        raise ValueError("分组 FBX 导出需要系统 C++ 编译器")
-    return compiler, headers, libraries
+    roots = ([Path(configured).expanduser().resolve()] if configured
+             else [Path("/opt/fbxsdk"), Path("/usr/local/fbxsdk")])
+    for root in roots:
+        layouts = [(root / "include", lib) for lib in (root / "lib", root / "lib64",
+                   *sorted((root / "lib").glob("*/x64/release")))]
+        layouts.append((root / "toolkit/include/fbx", root / "dsolib"))
+        for headers, libraries in layouts:
+            if (headers / "fbxsdk.h").is_file() and any(
+                (libraries / library).is_file() for library in ("libfbxsdk.so", "libfbxsdk.a")
+            ):
+                compiler = shutil.which("c++")
+                if not compiler:
+                    raise ValueError("分组 FBX 导出需要系统 C++ 编译器")
+                return compiler, headers, libraries
+    raise ValueError("分组 FBX 读写需要 Autodesk FBX SDK，请设置 FBX_SDK_ROOT 指向安装目录")
 
 
 def compile_sdk_tool(filename, working, log):
@@ -53,7 +58,10 @@ def compile_sdk_tool(filename, working, log):
                    "libfbxsdk-md.lib", "libxml2-md.lib", "zlib-md.lib"]
     else:
         command = [compiler, "-std=c++17", "-O2", "-I" + str(include), str(source),
-                   "-L" + str(library), "-Wl,-rpath," + str(library), "-lfbxsdk", "-o", str(binary)]
+                   "-L" + str(library), "-Wl,-rpath," + str(library), "-lfbxsdk"]
+        if not (library / "libfbxsdk.so").is_file():
+            command.extend(("-lxml2", "-lz", "-ldl", "-pthread"))
+        command.extend(("-o", str(binary)))
     subprocess.run(command, cwd=working, stdout=log, stderr=subprocess.STDOUT, check=True)
     return binary
 

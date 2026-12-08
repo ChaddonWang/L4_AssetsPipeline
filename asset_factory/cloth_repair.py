@@ -221,17 +221,50 @@ def _area_vectors(points, faces):
 CHART_PREFIX = "source_chart_"
 
 
-def pair_quads(source, target, preserve_feature_faces=0):
+def quad_remesh(source, p, *, source_grain=False, density=None):
+    if p["algorithm"] == "preserve_topology":
+        return pair_quads(source, p["target_count"], p["preserve_feature_faces"])
+    return pair_quads(source, p["target_count"], p["preserve_feature_faces"],
+                      controls=p, source_grain=source_grain, density=density)
+
+
+def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, source_grain=False, density=None):
     """Topology-preserving decimation then pair suitable triangles within source UV charts."""
     from .cloth_mesh import Mesh, new_face
+    from .cloth_ops import checked_pairs, vector
 
     source_triangles, owners = triangles(source)
     labels = _source_labels(source)
+    keep_edges = set()
+    grain = None
+    if controls is not None:
+        keep_edges = {tuple(sorted(pair)) for pair in checked_pairs(
+            controls["feature_edges"], len(source.points), "特征边")}
+        if keep_edges - edges(source).keys():
+            raise ValueError("特征边列表含不存在的边")
+        if controls["grain"]:
+            grain = vector(controls["grain"], "材料方向")
+            length = np.linalg.norm(grain)
+            if length == 0:
+                raise ValueError("材料方向不能为零")
+            grain /= length
+    if source_grain:
+        from .cloth_regions import regions
+        labels = [(face.labels[0], f"{CHART_PREFIX}{chart}", *face.labels[2:])
+                  for face, chart in zip(source.faces, regions(source))]
+        if grain is None and controls["guide_weight"]:
+            grain = _material_directions(source)
     source_centers = source.points[source_triangles].mean(axis=1)
     source_normals = _area_vectors(source.points, source_triangles)
     source_normals /= np.maximum(np.linalg.norm(source_normals, axis=1)[:, None], 1e-12)
-    points, faces = _reduce_components(source.points, source_triangles, round(target * 7 / 3),
-                                       preserve_feature_faces)
+    isotropic = density is not None and not keep_edges and len(source_triangles) > target * 2
+    if keep_edges:
+        points, faces = source.points, source_triangles
+    elif isotropic:
+        points, faces = _isotropic_triangles(source.points, source_triangles, target, density, controls)
+    else:
+        points, faces = _reduce_components(source.points, source_triangles, round(target * 7 / 3),
+                                           preserve_feature_faces, controls)
     centers = points[faces].mean(axis=1)
     normals = _area_vectors(points, faces)
     normals /= np.maximum(np.linalg.norm(normals, axis=1)[:, None], 1e-12)
@@ -249,8 +282,8 @@ def pair_quads(source, target, preserve_feature_faces=0):
         for start, end, opposite in ((a, b, c), (b, c, a), (c, a, b)):
             neighbors[tuple(sorted((start, end)))].append((index, start, end, opposite))
     candidates = []
-    for pair in neighbors.values():
-        if len(pair) != 2:
+    for edge, pair in neighbors.items():
+        if len(pair) != 2 or edge in keep_edges:
             continue
         (i, a, b, c), (j, d, e, fourth) = pair
         if a != e or b != d or c == fourth or face_labels[i] != face_labels[j]:
@@ -269,20 +302,99 @@ def pair_quads(source, target, preserve_feature_faces=0):
         if np.abs(corners_cos).max() > .93 or (np.cross(previous, side_vectors) @ normals[i] <= 0).any():
             continue
         score = 2 * np.mean(np.abs(corners_cos)) + .5 * (sides.max() / sides.min() - 1) + (1 - bend)
+        if controls is not None:
+            score += controls["curvature_weight"] * (1 - bend)
+            if grain is not None:
+                direction = grain if grain.ndim == 1 else grain[source_face_ids[i]]
+                projected = direction - normals[i] * np.dot(direction, normals[i])
+                if np.linalg.norm(projected) > 1e-8:
+                    alignment = np.abs(side_vectors @ projected) / (sides * np.linalg.norm(projected))
+                    score += controls["guide_weight"] * (1 - alignment.max())
         candidates.append((float(score), i, j, polygon))
-    paired, polygons = set(), []
-    for _, i, j, polygon in sorted(candidates):
-        if i not in paired and j not in paired:
-            paired.update((i, j))
-            polygons.append(new_face(polygon, face_labels[i]))
+    paired, polygons = _match_quads(candidates, face_labels, improve=controls is not None)
     quads = len(polygons)
     polygons.extend(new_face(tuple(face), face_labels[i]) for i, face in enumerate(faces) if i not in paired)
-    result = Mesh(points, polygons, [], [])
-    return result, {"quads": quads, "triangles": len(polygons) - quads,
-                    "source_uv_charts": len({label[1] for label in labels if label[1].startswith(CHART_PREFIX)})}
+    result = Mesh(points, polygons, [], [], source.libraries)
+    report = {"quads": quads, "triangles": len(polygons) - quads,
+              "source_uv_charts": len({label[1] for label in labels if label[1].startswith(CHART_PREFIX)})}
+    if controls is not None:
+        report.update(algorithm=("isotropic remeshing and chart-aware triangle pairing" if isotropic
+                                 else "quadric decimation and chart-aware triangle pairing"),
+                      target_count=target, feature_edges_preserved=len(keep_edges))
+    return result, report
 
 
-def _reduce_components(source_points, source_triangles, target, preserve_limit):
+def _match_quads(candidates, labels, *, improve):
+    from .cloth_mesh import new_face
+
+    ordered = sorted(candidates)
+    matched, polygons = {}, {}
+    for _, i, j, polygon in ordered:
+        if i not in matched and j not in matched:
+            matched[i], matched[j] = j, i
+            polygons[min(i, j)] = new_face(polygon, labels[i])
+    if improve:
+        adjacency = defaultdict(list)
+        for score, i, j, polygon in ordered:
+            adjacency[i].append((score, j, polygon))
+            adjacency[j].append((score, i, polygon))
+        for a, neighbors in adjacency.items():
+            if a in matched:
+                continue
+            options = []
+            for score, b, left in neighbors:
+                if b not in matched:
+                    continue
+                c = matched[b]
+                choice = next(((cost, d, right) for cost, d, right in adjacency[c]
+                               if d != a and d not in matched), None)
+                if choice:
+                    cost, d, right = choice
+                    options.append((score + cost, b, c, d, left, right))
+            if options:
+                _, b, c, d, left, right = min(options)
+                del polygons[min(b, c)]
+                matched[a], matched[b], matched[c], matched[d] = b, a, d, c
+                polygons[min(a, b)] = new_face(left, labels[a])
+                polygons[min(c, d)] = new_face(right, labels[c])
+    return matched, list(polygons.values())
+
+
+def _isotropic_triangles(points, faces, target, density, controls):
+    import pymeshlab as ml
+
+    area = np.linalg.norm(_area_vectors(points, faces), axis=1).sum() / 2
+    if area <= 0:
+        raise ValueError("四边面布线需要有效的源表面")
+    diagonal = np.linalg.norm(np.ptp(points, axis=0))
+    length = density * np.sqrt(area / (np.sqrt(3) / 4 * target * 1.9))
+    lab = ml.MeshSet()
+    lab.add_mesh(ml.Mesh(points, faces.astype(np.int32)))
+    try:
+        lab.meshing_isotropic_explicit_remeshing(
+            iterations=4, adaptive=controls["adaptive"], targetlen=ml.PureValue(length), featuredeg=35.,
+            checksurfdist=True, maxsurfdist=ml.PureValue(diagonal * .004), smoothflag=True, reprojectflag=True,
+        )
+    except ml.PyMeshLabException as exc:
+        raise ValueError(f"PyMeshLab 四边面基底重网格失败：{exc}") from exc
+    mesh = lab.current_mesh()
+    return mesh.vertex_matrix(), mesh.face_matrix()
+
+
+def _material_directions(source):
+    directions = np.zeros((len(source.faces), 3))
+    for i, face in enumerate(source.faces):
+        if None in face.uv:
+            continue
+        uv = np.asarray([source.uv[j] for j in face.uv])
+        matrix = uv[1:] - uv[0]
+        if np.linalg.matrix_rank(matrix) == 2:
+            xyz = source.points[list(face.points)]
+            directions[i] = np.linalg.lstsq(matrix, xyz[1:] - xyz[0], rcond=None)[0][1]
+    return directions
+
+
+def _reduce_components(source_points, source_triangles, target, preserve_limit, controls=None):
     import pymeshlab as ml
     from scipy.sparse.csgraph import connected_components
 
@@ -291,9 +403,13 @@ def _reduce_components(source_points, source_triangles, target, preserve_limit):
             return points, faces
         lab = ml.MeshSet()
         lab.add_mesh(ml.Mesh(points, faces.astype(np.int32)))
+        boundary = controls is None or controls["feature_boundaries"]
+        weight = 2. if controls is None else max(1e-6, controls["boundary_weight"])
+        adaptive = controls is not None and controls["adaptive"]
         lab.meshing_decimation_quadric_edge_collapse(
-            targetfacenum=max(4, count), targetperc=0., preserveboundary=True, boundaryweight=2.,
-            preservetopology=True, preservenormal=True, qualitythr=.2, planarquadric=False, autoclean=True,
+            targetfacenum=max(4, count), targetperc=0., preserveboundary=boundary, boundaryweight=weight,
+            preservetopology=True, preservenormal=True, qualitythr=.1 if adaptive else .2,
+            planarquadric=False, autoclean=True,
         )
         mesh = lab.current_mesh()
         return mesh.vertex_matrix(), mesh.face_matrix()

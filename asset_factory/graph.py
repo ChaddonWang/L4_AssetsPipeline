@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import uuid
 
-from .base_specs import CLOTH_EXPORT_FORMATS, CLOTH_EXPORT_OPTIONAL, TOOLS
+from .base_specs import CLOTH_EXPORT_FORMATS, CLOTH_EXPORT_OPTIONAL, TOOLS, migrate_mesh_parameters
 from .billing import billing_path_id, usd
 from .ai_cap import settings as cap_settings
 from .nucleus import normalize_uri
@@ -245,7 +245,7 @@ class Node:
         if self.kind not in SPECS:
             raise ValueError(f"未知节点类型: {self.kind}")
         self.name = self.name or SPECS[self.kind].title
-        self.params = {**copy.deepcopy(SPECS[self.kind].defaults), **self.params}
+        self.params = migrate_mesh_parameters(self.kind, {**copy.deepcopy(SPECS[self.kind].defaults), **self.params})
         if self.kind in SKILL_NODES:
             files = self.params.setdefault("skill_files", [])
             if not isinstance(files, list) or any(not isinstance(file, str) or not file.strip() for file in files):

@@ -19,7 +19,6 @@ from .cloth_source import local_raw, select_raw
 from .credentials import keyring
 from .delivery_write import destination_path
 from .engine import Executor, validate
-from .houdini_tools import hython_path
 from .normalization import MESH_SUFFIXES
 from .normalization_pipeline import normalization_pipeline
 from .nucleus import authority, remote_file
@@ -160,8 +159,6 @@ def run(args, config, cancelled):
     if not raw_file and args.relative_file:
         raise ValueError("--relative-file 仅用于 3d_raw，其他输入请直接提供模型文件路径")
     intake_source = normalization_source(source, credentials, cancelled) if needs_intake else None
-    if not surface:
-        hython_path()
 
     graph = surface_asset_template() if surface else cloth_template()
     set_source(graph, source)

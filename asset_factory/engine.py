@@ -256,14 +256,10 @@ def validate(graph, order, config, demo, pinned=(), runtime_results=None, *, cac
             if "model" not in connected:
                 raise ValueError(f"{n.name}: 缺少 model 输入")
             validate_params(n.kind, p)
-            if n.kind == "remesh" and p["mode"] == "houdini_uniform":
-                from .houdini_tools import hython_path
-                hython_path()
-            else:
-                from importlib.util import find_spec
-                backend = "pymeshlab" if n.kind in ("remesh", "reduce", "polyhole") else "tetgen" if n.kind == "tetmesh" else "coacd"
-                if find_spec(backend) is None:
-                    raise ValueError(f"缺少 {backend}，请重新运行项目启动脚本安装几何依赖（Linux: run.sh，Windows: run.bat）")
+            from importlib.util import find_spec
+            backend = "pymeshlab" if n.kind in ("remesh", "reduce", "polyhole") else "tetgen" if n.kind == "tetmesh" else "coacd"
+            if find_spec(backend) is None:
+                raise ValueError(f"缺少 {backend}，请重新运行项目启动脚本安装几何依赖（Linux: run.sh，Windows: run.bat）")
             available[nid] = {"model": True}
         elif n.kind in ("surface_physics", "export_asset"):
             required = "model" if n.kind == "surface_physics" else "asset"

@@ -86,8 +86,8 @@ def cloth_production(source="", *, remote=False):
     vis_sew = stage(vis_faces, "mesh_sew", "Visual · 缝合已确认边界", 4, 760, skip_if_empty=True)
     vis_basis = stage(vis_sew, "mesh_inspect", "Visual · 基面检查", 5, 760, require_valid_surface=True)
     quad = stage(vis_basis, "quad_remesh", "Visual · 四边面重拓扑", 6, 760, target_count=2800)
-    cap(quad, vis_basis, vis_basis, ["target_count", "adaptive", "curvature_weight", "boundary_weight", "field_smoothing"],
-        "按当前模型尺度及曲率控制四边面数量和尺寸过渡，优先保留自由边、已有折返及版片形状。使用现有材料方向，不强制对称。")
+    cap(quad, vis_basis, vis_basis, ["target_count", "adaptive", "curvature_weight", "boundary_weight", "guide_weight"],
+        "按当前模型尺度及曲率控制四边面数量和尺寸过渡，优先保留自由边、已有折返及版片形状。")
     outside = stage(quad, "mesh_orient", "Visual · 统一朝外绕序", 7, 760)
     boundaries = stage(outside, "mesh_inspect", "Visual · 检查可内折边界", 8, 760)
     fold = stage(boundaries, "mesh_fold", "Visual · 指定边缘内折（可选）", 9, 760,

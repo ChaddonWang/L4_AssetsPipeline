@@ -6,7 +6,7 @@ import numpy as np
 from .cloth_mesh import read_mesh, write_mesh
 from .cloth_ops import inspect
 from .cloth_regions import region_inventory, select_panels, shape_basis, openings
-from .cloth_visual import ClothReturnFailure, clean_quads, make_returns, return_sections
+from .cloth_visual import ClothReturnFailure, make_returns, return_sections
 
 ISSUES = (
     "branched_boundaries",
@@ -31,41 +31,35 @@ def quality(mesh):
     }
 
 
-def quadrangulate(mesh, model, p, folder):
+def quadrangulate(mesh, p):
     from .base_specs import TOOLS
-    from .houdini_tools import cook
+    from .cloth_repair import quad_remesh
 
     trials = []
-    attempts = [
-        (1.0, p["adaptive"], p["guide_weight"]),
-        (1.0, False, p["guide_weight"]),
-        (1.08, False, p["guide_weight"]),
-        (0.92, False, p["guide_weight"]),
-    ]
-    for factor, adaptive, guide in dict.fromkeys(attempts):
-        work = folder / f"quad_{len(trials) + 1}"
-        work.mkdir(exist_ok=True)
+    source = inspect(mesh, {"self_intersections": False})
+    expected_openings = len(source["boundary_loops"])
+    expected_components = len(source["components"])
+    attempts = ([(1.1, True), (1.0, False), (None, True)] if p["adaptive"]
+                else [(1.0, False), (1.1, False), (None, False)])
+    for density, adaptive in attempts:
         parameters = {
             **TOOLS["quad_remesh"].defaults,
             **p,
-            "target_count": max(50, round(p["target_count"] * factor)),
-            "source_grain": True,
             "adaptive": adaptive,
-            "guide_weight": guide,
         }
         try:
-            path, _ = cook("quad_remesh", model["path"], parameters, work)
-            candidate = read_mesh(path)
-            outcome = clean_quads(candidate, mesh, model.get("sheet_front"))
+            candidate, outcome = quad_remesh(mesh, parameters, source_grain=True, density=density)
             metrics = quality(candidate)
             trials.append(
-                {"target_count": parameters["target_count"], "adaptive": adaptive, "metrics": metrics}
+                {"target_count": parameters["target_count"], "adaptive": adaptive, "density": density,
+                 "algorithm": outcome.get("algorithm"), "metrics": metrics}
             )
-            if not any(k in metrics for k in ISSUES) and metrics["boundary_count"] == len(openings(mesh)[0]):
+            if (not any(k in metrics for k in ISSUES) and metrics["boundary_count"] == expected_openings
+                    and metrics["components"] == expected_components):
                 return candidate, {**outcome, **return_sections(candidate)[1], **metrics, "candidates": trials}
         except ValueError as exc:
             trials.append(
-                {"target_count": parameters["target_count"], "adaptive": adaptive, "error": str(exc)}
+                {"target_count": parameters["target_count"], "adaptive": adaptive, "density": density, "error": str(exc)}
             )
     raise ValueError(f"四边面候选未通过 {trials}")
 
@@ -123,13 +117,13 @@ def construct(kind, inputs, p, folder):
                                    "repair_metrics": {**{k: metrics.get(k, 0) for k in ISSUES},
                                                       "opening_count_error": abs(metrics["boundary_count"] - p["opening_count"])}}}
         elif kind == "cloth_quads":
-            mesh, report = quadrangulate(mesh, model, p, folder)
+            mesh, report = quadrangulate(mesh, p)
         elif kind == "cloth_returns":
             report = make_returns(mesh, p["decisions"])
         elif kind == "cloth_panel_uv":
             from .cloth_panel_uv import unwrap
 
-            mesh, report = unwrap(mesh, ref, inputs["selection"], p, folder)
+            mesh, report = unwrap(mesh, ref, inputs["selection"], p)
         elif kind == "cloth_align":
             from scipy.optimize import linear_sum_assignment
             from scipy.spatial.distance import cdist

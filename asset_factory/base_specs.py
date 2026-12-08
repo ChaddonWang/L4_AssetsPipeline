@@ -7,6 +7,21 @@ DEFAULT_OMNI_PATH = ""
 GEOMETRY_TOOLS = ("remesh", "reduce", "tetmesh", "coacd", "polyhole")
 CLOTH_EXPORT_FORMATS = {"cloth_fbx": "fbx", "cloth_usd": "usd"}
 CLOTH_EXPORT_OPTIONAL = frozenset({"bind_sim", "bind_high", "attachment"})
+LEGACY_MESH_PARAMETERS = {
+    "remesh": ("mode", {"houdini_uniform": "two_pass_uniform"}),
+    "quad_remesh": ("algorithm", {"houdini": "quad_dominant"}),
+    "uv_layout": ("method", {"abf": "conformal", "scp": "harmonic"}),
+    "cloth_panel_uv": ("method", {"abf": "conformal", "scp": "harmonic"}),
+}
+
+
+def migrate_mesh_parameters(kind, params):
+    if kind in LEGACY_MESH_PARAMETERS:
+        key, aliases = LEGACY_MESH_PARAMETERS[kind]
+        value = params.get(key)
+        if isinstance(value, str) and value in aliases:
+            return {**params, key: aliases[value]}
+    return params
 
 
 @dataclass(frozen=True)
@@ -224,16 +239,16 @@ TOOLS = {
         Field("preserve_boundary", "锁定自由边", True),
         Field("check_intersections", "检查自交并在新增相交面时拒绝结果", True),
     )),
-    "quad_remesh": Tool("Quad Remesh 四边面", "QUAD REMESH", "使用 Houdini Quad Remesh，支持边界约束、曲率和指定材料方向，可接 UV 展开。", ("model",), ("model",), (
+    "quad_remesh": Tool("Quad Remesh 四边面", "QUAD REMESH", "在保留开放拓扑的基础上简化网格，沿版片与材料方向合并相邻三角面。", ("model",), ("model",), (
         Field("target_count", "目标四边面数", 4500, 4, 1000000),
-        Field("algorithm", "重拓扑算法", "houdini", choices=("houdini", "preserve_topology")),
+        Field("algorithm", "重拓扑算法", "quad_dominant", choices=("quad_dominant", "preserve_topology")),
         Field("preserve_feature_faces", "保留较小连通部件的三角密度上限（0 关闭）", 0, 0, 1000000),
         Field("feature_boundaries", "保护开放边界", True),
         Field("feature_edges", "需保留的特征边 [[点 A, 点 B], …]", []),
         Field("adaptive", "曲率自适应", False),
         Field("curvature_weight", "曲率引导权重", .12, 0, 10),
         Field("boundary_weight", "边界引导权重", 1.5, 0, 10),
-        Field("field_smoothing", "方向场平滑次数", 15, 0, 100),
+        Field("field_smoothing", "旧项目方向场参数（兼容）", 15, 0, 100),
         Field("grain", "可选材料方向 [x, y, z]，空数组表示关闭", []),
         Field("guide_weight", "材料方向权重", .6, 0, 10),
     )),
@@ -250,7 +265,7 @@ TOOLS = {
         Field("mode", "操作模式", "unwrap", choices=("unwrap", "pack")),
         Field("seam_edges", "版片 UV 缝边 [[点 A, 点 B], …]", []),
         Field("use_source_charts", "沿匹配的源版片分界切 UV 缝", False),
-        Field("method", "展开方法", "abf", choices=("abf", "scp")),
+        Field("method", "展开方法", "conformal", choices=("conformal", "harmonic")),
         Field("resolution", "贴图分辨率", "2048", choices=("512", "1024", "2048", "4096")),
         Field("padding", "岛间留边（像素）", 8, 0, 128),
         Field("min_child_uv_area", "细分子面 UV 三角的目标最小面积（0 关闭）", 0., 0., .01),
@@ -334,7 +349,7 @@ TOOLS.update({
     "cloth_returns": Tool("边段内折制作","VISUAL EDGE RETURNS","沿每条指定边界制作或验证真实折回，记录修整候选和截面。",("model",),("model","report"),(
         Field("decisions","逐个边段的制作依据和参数",[]),)),
     "cloth_panel_uv": Tool("主体与内折版片 UV","PANEL AND RETURN UV","在最终点序上追踪源材料缝及环带切口，局部重算。",("model","reference","selection"),("model","report"),(
-        Field("method","展开方式","abf",choices=("abf","scp")), Field("padding","UV 间距像素",8,1,64))),
+        Field("method","展开方式","conformal",choices=("conformal","harmonic")), Field("padding","UV 间距像素",8,1,64))),
     "cloth_align": Tool("Sim 与 Visual 结构对应","BRANCH ALIGNMENT","比较对应开口与两支外形，核对声明的绑定和软连接需求。",("model","reference"),("model","report"),(
         Field("needs_attachment","需要物理软连接",False),Field("max_offset","允许相配开口中心偏差（厘米）",5.,.01,1000))),
 })

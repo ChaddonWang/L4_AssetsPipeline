@@ -427,7 +427,7 @@
         "provider": "OpenAI",
         "model": "gpt-6.2-sol",
         "api_profile": "deepseek_fast",
-        "instruction": "依据本轮曲面尺度、材料方向、开口和局部曲率决定 target_count、guide_weight 和 adaptive。用重试报告调整布线。",
+        "instruction": "根据曲面尺度、材料方向和开口决定 target_count、guide_weight 和 adaptive。工具简化几何并配对相邻三角面。根据重试报告调整目标面数和方向权重。",
         "effort": "",
         "outputs": {
           "target_count": "integer",
@@ -443,7 +443,7 @@
       "x": 4550.0,
       "y": 779.0,
       "id": "3e3c5df615",
-      "name": "Low · 材料方向场重拓扑",
+      "name": "Low · 按材料方向合并四边面",
       "params": {
         "target_count": 6500,
         "guide_weight": 0.7,
@@ -460,7 +460,7 @@
       "x": 4870.0,
       "y": 779.0,
       "id": "36be79e212",
-      "name": "Low · 材料方向场重拓扑 · 验收",
+      "name": "Low · 按材料方向合并四边面 · 验收",
       "params": {
         "provider": "OpenAI",
         "model": "gpt-6.2-sol",
@@ -555,7 +555,7 @@
         "provider": "OpenAI",
         "model": "gpt-6.2-sol",
         "api_profile": "deepseek_fast",
-        "instruction": "为主体沿源材料缝展开、返回条带沿材料长度切开。method 选 abf 或 scp；padding 为 2048 图上的整数像素间距，工具支持 1–64，常规布料用 8 像素。",
+        "instruction": "为主体沿源材料缝展开、返回条带沿材料长度切开。method 选 conformal 或 harmonic。包含多个边界环的版片使用 conformal。padding 为 2048 图上的整数像素间距，范围 1–64，常规布料用 8 像素。",
         "effort": "",
         "outputs": {
           "method": "text",
@@ -575,7 +575,7 @@
       "id": "36cb4ac4ab",
       "name": "Low · 追踪材料缝与展开",
       "params": {
-        "method": "abf",
+        "method": "conformal",
         "padding": 8
       },
       "parameter_ports": [

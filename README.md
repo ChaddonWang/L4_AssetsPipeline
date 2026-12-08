@@ -35,9 +35,9 @@ Windows 对应 `run.bat` 和 `run.bat cloth --help`。桌面默认加载一个�
 
 ## 本机依赖和 API
 
-- 布料原料的重网格、UV 和细分依赖 Houdini 22 的 `hython`。自定义安装位置通过 `HOUDINI_HYTHON` 设置。
+- 布料网格加工随应用安装。三角重网格使用 PyMeshLab，四边面布线按版片简化和配对三角面，UV 按指定缝展开并打包，High 使用 Catmull–Clark 与双线性面角 UV。四边面目标数为近似值，复杂部位可保留三角面。运行这些步骤无需 Houdini 或 Blender。
+- 布料原料 FBX 由随应用安装的 Assimp 导入，保留层级变换和面角 UV，网格以三角面表示。分组 FBX 交接和导出使用 Autodesk FBX SDK 和 C++ 编译器。通过 `FBX_SDK_ROOT` 指定 SDK 安装位置。
 - 完整 USD 交付使用 Isaac Sim 6.2 生成预览。通过 `ISAACSIM_PYTHON` 指定其 `python.sh` 或 `python.bat`。
-- 分组 FBX 的原生回读与导出使用 Autodesk FBX SDK 和 C++ 编译器。通过 `FBX_SDK_ROOT` 指定 SDK 安装位置。
 - Nucleus 使用与 Python 匹配的 NVIDIA OmniClient。必要时设置 `OMNI_CLIENT_PATH`。命令行使用 OmniClient 默认登录会话，桌面也可以为当前会话登录。
 
 发布版首次启动时从空的用户 API 配置开始。可在「产线 → API 连接设置」填写 Key、自定义地址和模型模板，或在运行环境中设置对应的 `OPENAI_API_KEY`、`DEEPSEEK_API_KEY`、`ANTHROPIC_API_KEY`、`TRIPO_API_KEY`。桌面和命令行共用本版的设置和系统密钥环。官方端点和节点所需的模型预设内置在程序中。默认布料产线使用 OpenAI 和 DeepSeek。参考图到原模还会使用 Tripo，具体以模板节点的 API 页签为准。

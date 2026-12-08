@@ -8,8 +8,9 @@ from tempfile import TemporaryDirectory
 from .personal_paths import is_absolute_path
 
 CLOTH_STAGE_VERSIONS = {"garment_native_register": 2, "garment_sleeve_trim": 2, "garment_armhole_sew": 4, "garment_sewn_pose": 5, "garment_coordinate_reference": 2, "garment_native_jobs": 6, "garment_native_publish": 5, "garment_panel_catalog": 4, "garment_panel_jobs": 8, "garment_panel_assemble": 7, "garment_clearance": 1, "garment_tripo_export": 3, "garment_flounce": 2, "garment_proportions": 3, "garment_refit": 2, "garment_benchmark": 5, "garment_reference": 2, "garment_evidence": 2, "garment_pattern": 6, "garment_drape": 16, "garment_wrinkles": 4,
-                        "cloth_select": 4, "cloth_basis": 3, "cloth_quads": 3, "cloth_returns": 3,
-                        "cloth_regions": 2, "cloth_panel_uv": 2, "cloth_align": 2}
+                        "cloth_select": 4, "cloth_basis": 3, "cloth_quads": 4, "cloth_returns": 3,
+                        "cloth_regions": 2, "cloth_panel_uv": 3, "cloth_align": 2,
+                        "remesh": 2, "quad_remesh": 2, "uv_layout": 2, "mesh_subdivide": 2, "mesh_import": 2}
 
 
 def digest(value):

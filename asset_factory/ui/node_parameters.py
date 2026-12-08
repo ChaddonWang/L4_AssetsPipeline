@@ -196,11 +196,11 @@ class NodeParameters(QWidget):
             self.line("file", "Model Path", [("Choose Model…", self.import_model)])
         elif node.kind == "remesh":
             self.combo("mode", "Remesh Type", [("Uniform", "uniform"), ("Adaptive", "adaptive"), ("平铺毛巾 · 等边三角", "equilateral_sheet"),
-                                             ("Houdini Remesh · Uniform", "houdini_uniform")])
+                                             ("两次均匀重网格", "two_pass_uniform")])
             self.combo("size_mode", "Size Units", [("Relative", "relative"), ("Absolute", "absolute")])
             self.decimal("target_size", "Target Size", .000001, 1e6, 6, step=.01)
             self.spin("iterations", "Iterations", 1, 100)
-            self.decimal("coarse_scale", "Houdini 粗重网格边长倍率", 1, 4, 6, step=.05)
+            self.decimal("coarse_scale", "首轮目标边长倍率", 1, 4, 6, step=.05)
             self.check("smoothing", "Smoothing")
             self.decimal("feature_angle", "Feature Angle", 0, 180, 1, "°")
             self.check("reproject", "Reproject")
@@ -348,7 +348,7 @@ class NodeParameters(QWidget):
         elif kind == "remesh":
             enabled = dict.fromkeys(("iterations", "smoothing", "feature_angle", "reproject", "max_deviation"),
                                     p["mode"] != "equilateral_sheet")
-            enabled["coarse_scale"] = p["mode"] == "houdini_uniform"
+            enabled["coarse_scale"] = p["mode"] == "two_pass_uniform"
             if enabled["coarse_scale"]:
                 enabled.update(dict.fromkeys(("feature_angle", "reproject", "max_deviation"), False))
         elif kind == "reduce":

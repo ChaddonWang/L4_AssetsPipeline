@@ -8,13 +8,13 @@ from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
 from .base_specs import TOOLS
-from .cloth_mesh import edges, read_mesh, write_mesh
+from .cloth_mesh import edges
 from .cloth_ops import _boundary, _boundary_loops, inspect_uv
 from .cloth_regions import regions
-from .houdini_tools import cook
+from .cloth_uv import layout
 
 
-def material_cuts(mesh, source, returns):
+def material_cuts(mesh, source, returns, fallback_groups=()):
     labels = regions(source)
     samples = defaultdict(list)
     for edge, uses in edges(source).items():
@@ -49,12 +49,16 @@ def material_cuts(mesh, source, returns):
         # Its connected boundary vertices are still valid endpoints for a material seam.
         loops.extend(branches)
         loops.sort(key=len, reverse=True)
-        if len(loops) < 2 or not samples[name]:
+        if len(loops) < 2 or not (samples[name] or name in fallback_groups):
             continue
-        tree = cKDTree(samples[name])
         pairs = np.array(list(ee))
         xyz = mesh.points[pairs]
-        weights = np.linalg.norm(xyz[:, 0] - xyz[:, 1], axis=1) * (1 + tree.query(xyz.mean(1))[0] ** 2)
+        weights = np.linalg.norm(xyz[:, 0] - xyz[:, 1], axis=1)
+        if samples[name]:
+            tree = cKDTree(samples[name])
+            weights *= 1 + tree.query(xyz.mean(1))[0] ** 2
+        else:
+            tree = cKDTree(mesh.points[[v for loop in loops[1:] for v in loop]])
         a, b = pairs.T
         graph = coo_matrix(
             (np.tile(weights, 2), (np.r_[a, b], np.r_[b, a])), shape=(len(mesh.points),) * 2
@@ -73,23 +77,20 @@ def material_cuts(mesh, source, returns):
     return cuts, paths
 
 
-def _unwrap_body(mesh, source, params, folder):
+def _unwrap_body(mesh, source, params):
     cuts, paths = material_cuts(mesh, source, {"boundaries": []})
-    source_path = folder / "surface.obj"
-    write_mesh(source_path, mesh)
+    geometry_paths = {}
     history = []
-    for n in range(4):
-        trial = folder / f"unwrap_{n + 1}"
-        trial.mkdir(exist_ok=True)
+    for attempt in range(5):
         chosen = {
             **TOOLS["uv_layout"].defaults,
-            "seam_edges": sorted(cuts),
+            "seam_edges": [list(map(int, edge)) for edge in sorted(cuts)],
             "allow_natural_boundary": True,
             "method": params["method"],
             "padding": params["padding"],
         }
-        path, _ = cook("uv_layout", source_path, chosen, trial)
-        result = read_mesh(path, native=True)
+        layout(mesh, chosen)
+        result = mesh
         report = inspect_uv(result, {"area_tolerance": 1e-10})
         history.append({k: len(v) for k, v in report.items() if isinstance(v, list) and v})
         if report["passed"]:
@@ -98,11 +99,19 @@ def _unwrap_body(mesh, source, params, folder):
                 "island_count": report["island_count"],
                 "repair_history": history,
                 "source_guided_paths": paths,
+                "geometry_guided_paths": geometry_paths,
                 "seam_edges": sorted(cuts),
             }
+        if attempt == 0:
+            groups = {mesh.faces[i].labels[1] for i in report["mixed_winding_islands"]}
+            groups.update(mesh.faces[i].labels[1] for i, _ in report["overlapping_faces"])
+            extra, fallback_paths = material_cuts(mesh, source, {"boundaries": []}, groups)
+            if extra - cuts:
+                cuts.update(extra)
+                geometry_paths = {key: value for key, value in fallback_paths.items() if key not in paths}
+                continue
         affected = set(report["invalid_uv_faces"] + report["degenerate_uv_faces"])
-        for a, b in report["overlapping_faces"]:
-            affected.add(min((a, b), key=lambda i: len(mesh.faces[i].points)))
+        affected.update(i for pair in report["overlapping_faces"] for i in pair)
         if not affected or len(affected) > max(12, len(mesh.faces) * 0.025):
             break
         before = len(cuts)
@@ -114,7 +123,7 @@ def _unwrap_body(mesh, source, params, folder):
     raise ValueError(f"版片 UV 仍有局部翻转或重叠 {history}")
 
 
-def unwrap(mesh, source, returns, params, folder):
+def unwrap(mesh, source, returns, params):
     """Unwrap material panels, parameterize each returned strip by cloth distance,
     then pack them together without changing the final Low point or polygon IDs."""
     import math
@@ -123,7 +132,7 @@ def unwrap(mesh, source, returns, params, folder):
 
     count = returns["base_faces"]
     body = Mesh(mesh.points, mesh.faces[:count], [], [])
-    body, report = _unwrap_body(body, source, params, folder)
+    body, report = _unwrap_body(body, source, params)
     mesh.uv = list(body.uv)
     for face, original in zip(mesh.faces, body.faces):
         face.uv = original.uv
@@ -168,21 +177,12 @@ def unwrap(mesh, source, returns, params, folder):
                 face.uv = tuple(by_vertex[v] for v in face.points)
                 face_id += 1
         shift += us[-1] * density + 1.0
-    pack_dir = folder / "pack_strips"
-    pack_dir.mkdir(exist_ok=True)
-    source_path = folder / "with_strip_uv.obj"
-    write_mesh(source_path, mesh)
     parameters = {**TOOLS["uv_layout"].defaults, "mode": "pack", "padding": params["padding"]}
-    path, _ = cook("uv_layout", source_path, parameters, pack_dir)
-    result = read_mesh(path)
-    enlarged = enlarge_small_islands(result, 8e-10)
+    layout(mesh, parameters)
+    enlarged = enlarge_small_islands(mesh, 8e-10)
     if enlarged["enlarged_islands"]:
-        enlarged_path = folder / "enlarged.obj"
-        write_mesh(enlarged_path, result)
-        pack_dir = folder / "pack_enlarged"
-        pack_dir.mkdir(exist_ok=True)
-        path, _ = cook("uv_layout", enlarged_path, parameters, pack_dir)
-        result = read_mesh(path)
+        layout(mesh, parameters)
+    result = mesh
     validation = inspect_uv(result, {"area_tolerance": 1e-10})
     if not validation["passed"]:
         raise ValueError(

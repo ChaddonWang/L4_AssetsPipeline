@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+from .base_specs import migrate_mesh_parameters
+
 KINDS = {"remesh", "reduce", "tetmesh", "coacd", "polyhole"}
 
 
@@ -27,13 +29,14 @@ def validate_params(kind, p):
             raise ValueError(f"{kind}: 无效的 {key}")
 
     if kind == "remesh":
-        choice("mode", ("uniform", "adaptive", "equilateral_sheet", "houdini_uniform"))
+        p = migrate_mesh_parameters(kind, p)
+        choice("mode", ("uniform", "adaptive", "equilateral_sheet", "two_pass_uniform"))
         choice("size_mode", ("relative", "absolute"))
         number("target_size", .000001, 1 if p["size_mode"] == "relative" else 1e6)
         number("iterations", 1, 100, True)
         number("feature_angle", 0, 180)
         number("max_deviation", .000001, 1)
-        if p["mode"] == "houdini_uniform":
+        if p["mode"] == "two_pass_uniform":
             number("coarse_scale", 1, 4)
     elif kind == "reduce":
         choice("target_mode", ("percentage", "count"))
@@ -69,9 +72,6 @@ def process_geometry(kind, model, params, folder, cancelled, log):
     """A separate process also allows Stop to interrupt TetGen/CoACD C++ code."""
     from .providers import Cancelled
     validate_params(kind, params)
-    if kind == "remesh" and params["mode"] == "houdini_uniform":
-        from .tool_worker import run_worker
-        return run_worker("houdini_uniform_remesh", {"model": model}, params, folder, None, cancelled, log)["model"]
     if cancelled.is_set():
         raise Cancelled("几何处理已停止")
     folder = Path(folder).resolve()
@@ -126,6 +126,7 @@ def _compute(job):
     import numpy as np
     import trimesh
     kind, model, p, folder = job["kind"], job["model"], job["params"], Path(job["folder"])
+    p = migrate_mesh_parameters(kind, p)
     validate_params(kind, p)
     mesh = trimesh.load(model["path"], force="mesh", process=False)
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
@@ -161,11 +162,14 @@ def _compute(job):
             edge = float(p["target_size"]) * (diagonal if p["size_mode"] == "relative" else 1)
             if mesh.area / (math.sqrt(3) / 4 * edge ** 2) > 2000000:
                 raise ValueError("目标边长过小，预计超过 200 万面；请增大 Target Size")
-            ms.meshing_isotropic_explicit_remeshing(
-                iterations=int(p["iterations"]), adaptive=p["mode"] == "adaptive",
-                targetlen=ml.PureValue(edge), featuredeg=float(p["feature_angle"]),
-                checksurfdist=True, maxsurfdist=ml.PureValue(diagonal * float(p["max_deviation"])),
-                smoothflag=bool(p["smoothing"]), reprojectflag=bool(p["reproject"]))
+            two_pass = p["mode"] == "two_pass_uniform"
+            targets = (edge * p["coarse_scale"], edge) if two_pass else (edge,)
+            for target in targets:
+                ms.meshing_isotropic_explicit_remeshing(
+                    iterations=int(p["iterations"]), adaptive=p["mode"] == "adaptive",
+                    targetlen=ml.PureValue(target), featuredeg=float(p["feature_angle"]),
+                    checksurfdist=True, maxsurfdist=ml.PureValue(diagonal * float(p["max_deviation"])),
+                    smoothflag=bool(p["smoothing"]), reprojectflag=bool(p["reproject"]))
             result["target_edge_length"] = edge
         elif kind == "reduce":
             target = int(p["target_count"]) if p["target_mode"] == "count" else max(4, round(len(mesh.faces) * float(p["keep_percent"]) / 100))
@@ -186,9 +190,22 @@ def _compute(job):
             result["boundary_edges_before"] = before
         out = ms.current_mesh()
         mesh = trimesh.Trimesh(out.vertex_matrix(), out.face_matrix(), process=False)
+        if kind == "remesh" and two_pass:
+            from .cloth_mesh import Mesh, new_face
+            from .cloth_repair import repair_contacts
+
+            candidate = Mesh(np.asarray(mesh.vertices), [new_face(face) for face in mesh.faces], [], [])
+            repair = repair_contacts(candidate, {"iterations": 12,
+                                     "max_displacement": min(.15 * edge, diagonal * p["max_deviation"])})
+            if repair["remaining_faces"]:
+                raise ValueError("两次均匀重网格后仍有自交，请调整目标边长")
+            mesh.vertices = candidate.points
+            result["contact_repair"] = repair
         if kind == "polyhole":
             result["boundary_edges_after"] = int(np.count_nonzero(np.bincount(mesh.edges_unique_inverse) == 1))
         result["algorithm"] = "PyMeshLab / " + {"remesh": "isotropic remeshing", "reduce": "quadric edge collapse", "polyhole": "close holes"}[kind]
+        if kind == "remesh" and two_pass:
+            result["algorithm"] += " (two passes)"
     elif kind == "tetmesh":
         import tetgen
         import meshio
