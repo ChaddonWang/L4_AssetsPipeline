@@ -41,26 +41,34 @@ def quadrangulate(mesh, p):
     expected_components = len(source["components"])
     attempts = ([(1.1, True), (1.0, False), (None, True)] if p["adaptive"]
                 else [(1.0, False), (1.1, False), (None, False)])
-    for density, adaptive in attempts:
+    best = None
+    for density, adaptive, extended in ((d, a, e) for d, a in attempts for e in (False, True)):
         parameters = {
             **TOOLS["quad_remesh"].defaults,
             **p,
             "adaptive": adaptive,
         }
         try:
-            candidate, outcome = quad_remesh(mesh, parameters, source_grain=True, density=density)
+            candidate, outcome = quad_remesh(mesh, parameters, source_grain=True, density=density, extended=extended)
             metrics = quality(candidate)
             trials.append(
                 {"target_count": parameters["target_count"], "adaptive": adaptive, "density": density,
-                 "algorithm": outcome.get("algorithm"), "metrics": metrics}
+                 "algorithm": outcome.get("algorithm"), "extended_pairing": extended, "metrics": metrics}
             )
             if (not any(k in metrics for k in ISSUES) and metrics["boundary_count"] == expected_openings
                     and metrics["components"] == expected_components):
-                return candidate, {**outcome, **return_sections(candidate)[1], **metrics, "candidates": trials}
+                if best is None or metrics["quad_fraction"] > best[2]["quad_fraction"]:
+                    best = candidate, outcome, metrics
+                if metrics["quad_fraction"] >= .90:
+                    break
         except ValueError as exc:
             trials.append(
-                {"target_count": parameters["target_count"], "adaptive": adaptive, "density": density, "error": str(exc)}
+                {"target_count": parameters["target_count"], "adaptive": adaptive, "density": density,
+                 "extended_pairing": extended, "error": str(exc)}
             )
+    if best is not None:
+        candidate, outcome, metrics = best
+        return candidate, {**outcome, **return_sections(candidate)[1], **metrics, "candidates": trials}
     raise ValueError(f"四边面候选未通过 {trials}")
 
 

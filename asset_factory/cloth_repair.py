@@ -221,14 +221,15 @@ def _area_vectors(points, faces):
 CHART_PREFIX = "source_chart_"
 
 
-def quad_remesh(source, p, *, source_grain=False, density=None):
+def quad_remesh(source, p, *, source_grain=False, density=None, extended=False):
     if p["algorithm"] == "preserve_topology":
         return pair_quads(source, p["target_count"], p["preserve_feature_faces"])
     return pair_quads(source, p["target_count"], p["preserve_feature_faces"],
-                      controls=p, source_grain=source_grain, density=density)
+                      controls=p, source_grain=source_grain, density=density, extended=extended)
 
 
-def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, source_grain=False, density=None):
+def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, source_grain=False, density=None,
+               extended=False):
     """Topology-preserving decimation then pair suitable triangles within source UV charts."""
     from .cloth_mesh import Mesh, new_face
     from .cloth_ops import checked_pairs, vector
@@ -281,7 +282,8 @@ def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, sourc
         a, b, c = map(int, face)
         for start, end, opposite in ((a, b, c), (b, c, a), (c, a, b)):
             neighbors[tuple(sorted((start, end)))].append((index, start, end, opposite))
-    candidates = []
+    candidates, strict_candidates = [], []
+    min_bend, max_ratio, max_corner_cos = (.75, 4.5, .966) if extended else (.93, 3.5, .93)
     for edge, pair in neighbors.items():
         if len(pair) != 2 or edge in keep_edges:
             continue
@@ -289,17 +291,21 @@ def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, sourc
         if a != e or b != d or c == fourth or face_labels[i] != face_labels[j]:
             continue
         bend = float(np.dot(normals[i], normals[j]))
-        if bend < .93:
+        if bend < min_bend:
             continue
         polygon = (a, fourth, b, c)
         corners = points[list(polygon)]
         side_vectors = np.roll(corners, -1, axis=0) - corners
         sides = np.linalg.norm(side_vectors, axis=1)
-        if sides.min() <= 1e-7 or sides.max() / sides.min() > 3.5:
+        if sides.min() <= 1e-7:
+            continue
+        ratio = sides.max() / sides.min()
+        if ratio > max_ratio:
             continue
         previous = np.roll(side_vectors, 1, axis=0)
         corners_cos = np.einsum("ij,ij->i", side_vectors, -previous) / (sides * np.roll(sides, 1))
-        if np.abs(corners_cos).max() > .93 or (np.cross(previous, side_vectors) @ normals[i] <= 0).any():
+        corner_cos = np.abs(corners_cos).max()
+        if corner_cos > max_corner_cos or (np.cross(previous, side_vectors) @ normals[i] <= 0).any():
             continue
         score = 2 * np.mean(np.abs(corners_cos)) + .5 * (sides.max() / sides.min() - 1) + (1 - bend)
         if controls is not None:
@@ -310,8 +316,14 @@ def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, sourc
                 if np.linalg.norm(projected) > 1e-8:
                     alignment = np.abs(side_vectors @ projected) / (sides * np.linalg.norm(projected))
                     score += controls["guide_weight"] * (1 - alignment.max())
-        candidates.append((float(score), i, j, polygon))
-    paired, polygons = _match_quads(candidates, face_labels, improve=controls is not None)
+        candidate = float(score), i, j, polygon
+        candidates.append(candidate)
+        if source_grain and bend >= .93 and ratio <= 3.5 and corner_cos <= .93:
+            strict_candidates.append(candidate)
+    if source_grain:
+        candidates = _preserve_rim_pairs(candidates, strict_candidates, face_labels, points, faces, neighbors)
+    paired, polygons = _match_quads(candidates, face_labels, improve=controls is not None,
+                                   global_coverage=source_grain)
     quads = len(polygons)
     polygons.extend(new_face(tuple(face), face_labels[i]) for i, face in enumerate(faces) if i not in paired)
     result = Mesh(points, polygons, [], [], source.libraries)
@@ -320,16 +332,86 @@ def pair_quads(source, target, preserve_feature_faces=0, *, controls=None, sourc
     if controls is not None:
         report.update(algorithm=("isotropic remeshing and chart-aware triangle pairing" if isotropic
                                  else "quadric decimation and chart-aware triangle pairing"),
-                      target_count=target, feature_edges_preserved=len(keep_edges))
+                      target_count=target, feature_edges_preserved=len(keep_edges),
+                      pairing="global" if source_grain else "local", extended_pairing=extended)
     return result, report
 
 
-def _match_quads(candidates, labels, *, improve):
+def _preserve_rim_pairs(candidates, strict_candidates, labels, points, faces, neighbors):
+    """Keep the previous face flow at openings where hems and cuffs are built."""
+    from .cloth_ops import _boundary_loops
+
+    boundary = {edge: uses[0][0] for edge, uses in neighbors.items() if len(uses) == 1}
+    if not boundary:
+        return candidates
+    adjacency = defaultdict(set)
+    for uses in neighbors.values():
+        if len(uses) == 2:
+            a, b = (use[0] for use in uses)
+            adjacency[a].add(b)
+            adjacency[b].add(a)
+    # Include adjacent faces so the inward frame at a rim does not change when
+    # the interior is repartnered. The reference pairing uses the strict limits.
+    rim = set(boundary.values())
+    protected = set(rim)
+    for _ in range(2):
+        rim = {j for i in rim for j in adjacency[i]} - protected
+        protected.update(rim)
+    # A nearby facing can be several mesh rings away, especially at layered cuffs.
+    # Use the local rim spacing to preserve those pairs before High subdivision.
+    centers = points[faces].mean(axis=1)
+    loops, _ = _boundary_loops({edge: edge for edge in boundary})
+    for loop in loops:
+        rim_points = points[loop]
+        spacing = np.median(np.linalg.norm(np.roll(rim_points, -1, axis=0) - rim_points, axis=1))
+        distances, _ = cKDTree(rim_points).query(centers)
+        protected.update(np.flatnonzero(distances <= 2 * spacing).tolist())
+    reference, _ = _match_quads(strict_candidates, labels, improve=True)
+    protected.update(reference[i] for i in tuple(protected) if i in reference)
+    return [(score, i, j, polygon) for score, i, j, polygon in candidates
+            if (i not in protected and j not in protected) or reference.get(i) == j]
+
+
+def _coverage_order(ordered, face_count):
+    """Prioritize a sparse weighted matching, resolving fractional groups locally."""
+    import networkx as nx
+    from scipy.optimize import linprog
+
+    left, right = np.asarray([(i, j) for _, i, j, _ in ordered]).T
+    count = len(ordered)
+    indices = np.arange(count)
+    incidence = coo_matrix((np.ones(2 * count), (np.r_[left, right], np.tile(indices, 2))),
+                           shape=(face_count, count)).tocsc()
+    scores = np.asarray([score for score, *_ in ordered])
+    solution = linprog(-1 + .015 * np.minimum(scores, 12), A_ub=incidence, b_ub=np.ones(face_count),
+                       bounds=(0, 1), method="highs")
+    if not solution.success:
+        return ordered
+
+    # The fractional part generally consists of small odd cycles. Resolve these
+    # independently, keeping the integer pairs from the full-surface solution.
+    fixed = {i for i, value in enumerate(solution.x) if value >= 1 - 1e-7}
+    fractional = nx.Graph()
+    for k, value in enumerate(solution.x):
+        if 1e-7 < value < 1 - 1e-7:
+            _, i, j, _ = ordered[k]
+            fractional.add_edge(i, j, weight=-scores[k], index=k)
+    for component in nx.connected_components(fractional):
+        graph = fractional.subgraph(component)
+        for i, j in nx.max_weight_matching(graph, maxcardinality=True):
+            fixed.add(graph[i][j]["index"])
+    return [candidate for i, candidate in enumerate(ordered) if i in fixed] + [
+        candidate for i, candidate in enumerate(ordered) if i not in fixed
+    ]
+
+
+def _match_quads(candidates, labels, *, improve, global_coverage=False):
     from .cloth_mesh import new_face
 
     ordered = sorted(candidates)
     matched, polygons = {}, {}
-    for _, i, j, polygon in ordered:
+    initial = _coverage_order(ordered, len(labels)) if global_coverage and ordered else ordered
+    for _, i, j, polygon in initial:
         if i not in matched and j not in matched:
             matched[i], matched[j] = j, i
             polygons[min(i, j)] = new_face(polygon, labels[i])

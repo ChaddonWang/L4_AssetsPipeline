@@ -89,3 +89,15 @@ def test_panel_uv_rechecks_both_faces_of_an_overlap(monkeypatch):
     _, report = cloth_panel_uv._unwrap_body(mesh, mesh, {"method": "conformal", "padding": 8})
     assert report["passed"]
     assert seam_attempts == [set(), set(edges(mesh))]
+
+
+def test_global_pairing_finds_quad_pairs_across_a_long_strip():
+    from asset_factory.cloth_repair import _match_quads
+
+    candidates = [(score, i, i + 1, (i, i + 1, i + 2, i + 3))
+                  for i, score in enumerate((2., .1, 2., .1, 2.))]
+    labels = [("strip", "panel", "fabric", "off")] * 6
+    matched, quads = _match_quads(candidates, labels, improve=True, global_coverage=True)
+
+    assert len(quads) == 3
+    assert matched == {0: 1, 1: 0, 2: 3, 3: 2, 4: 5, 5: 4}
